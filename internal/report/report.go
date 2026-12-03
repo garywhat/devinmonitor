@@ -37,22 +37,56 @@ func FormatTok(n int64) string {
 	}
 }
 
-// FormatCost formats USD cost; shows "free" for zero on free models.
+// FormatCost formats USD cost. "free" is reserved for models we know are
+// free; a zero figure is printed as $0.00, and an unknown price must go
+// through FormatCostState so it is not mistaken for free.
 func FormatCost(cost float64, isFree bool) string {
-	if isFree || cost == 0 {
+	if isFree {
 		return "free"
 	}
 	return fmt.Sprintf("$%.2f", cost)
 }
 
-// SessionCost returns the authoritative cost (credit) if non-zero,
-// otherwise an estimate from token pricing.
-func SessionCost(s *model.Session) (cost float64, estimated bool) {
+// FormatCostState is FormatCost with a third state: unknown. A cost is
+// unknown when there is neither provider accounting nor a price for the
+// model, and rendering that as "free" (or $0.00) would assert something we
+// do not know.
+func FormatCostState(cost float64, isFree, unknown bool) string {
+	if unknown {
+		return "n/a"
+	}
+	return FormatCost(cost, isFree)
+}
+
+// SessionCostInfo returns the cost of one session and how it was obtained:
+// authoritative provider accounting, a local token estimate, or unknown.
+//
+// "unknown" is not zero: it means neither an official figure nor a price
+// exists, so any number would be invented. Callers that display money must
+// branch on it (FormatCostState) rather than printing "free".
+func SessionCostInfo(s *model.Session) (cost float64, estimated, unknown bool) {
 	if s.CreditCost > 0 || s.ACUCost > 0 {
-		return s.CreditCost + s.ACUCost, false
+		return s.CreditCost + s.ACUCost, false, false
 	}
 	p := model.LookupPricing(s.Model)
-	return model.EstimateCost(p, s.InputTokens, s.OutputTokens, s.CacheRead, s.CacheWrite), p.Free || p.InputPerM == 0 && p.OutputPerM == 0
+	if !p.Priced() {
+		return 0, false, true
+	}
+	return model.EstimateCost(p, s.InputTokens, s.OutputTokens, s.CacheRead, s.CacheWrite), true, false
+}
+
+// SessionCost returns the authoritative cost (credit) if non-zero,
+// otherwise an estimate from token pricing. An unknown price yields (0, false);
+// use SessionCostInfo when the difference between free and unknown matters.
+func SessionCost(s *model.Session) (cost float64, estimated bool) {
+	cost, estimated, _ = SessionCostInfo(s)
+	return cost, estimated
+}
+
+// SessionCostUnknown reports whether no cost figure can be established.
+func SessionCostUnknown(s *model.Session) bool {
+	_, _, unknown := SessionCostInfo(s)
+	return unknown
 }
 
 // ---- Sessions report ----
@@ -70,9 +104,14 @@ type SessionRow struct {
 	Duration      time.Duration
 	Cost          float64
 	CostEstimated bool
+	CostUnknown   bool
 	IsFree        bool
-	ToolCalls     map[string]int
-	SubAgents     int // workflow sub-agent count (0 if standalone)
+	// Source is sessions_db or transcript. A transcript row has no provider
+	// accounting, so consumers must not present it as if it were a database
+	// row with full metrics.
+	Source    string
+	ToolCalls map[string]int
+	SubAgents int // workflow sub-agent count (0 if standalone)
 	// LastActivity is the session's last-activity timestamp, used to sort
 	// the list newest-first (matches the reader's ORDER BY and docs).
 	LastActivity time.Time
@@ -83,7 +122,7 @@ func BuildSessionRows(ss []model.Session) []SessionRow {
 	rows := make([]SessionRow, 0, len(ss))
 	for _, s := range ss {
 		dur := s.LastActivityAt.Sub(s.CreatedAt)
-		cost, est := SessionCost(&s)
+		cost, est, unknown := SessionCostInfo(&s)
 		p := model.LookupPricing(s.Model)
 		rows = append(rows, SessionRow{
 			ID:            s.ID,
@@ -98,7 +137,9 @@ func BuildSessionRows(ss []model.Session) []SessionRow {
 			Duration:      dur,
 			Cost:          cost,
 			CostEstimated: est,
-			IsFree:        p.Free,
+			CostUnknown:   unknown,
+			IsFree:        p.Free && !unknown,
+			Source:        string(s.Source),
 			ToolCalls:     s.ToolCalls,
 			SubAgents:     len(s.SubAgentCalls),
 			LastActivity:  s.LastActivityAt,
@@ -133,16 +174,20 @@ func baseProject(dir string) string {
 
 // ProjectRow contains per-project aggregated stats.
 type ProjectRow struct {
-	Name       string
-	Sessions   int
-	Requests   int
-	InputTok   int64
-	OutputTok  int64
-	CacheRead  int64
-	CacheWrite int64
-	Cost       float64
-	IsFree     bool
-	Models     []string
+	Name        string
+	Sessions    int
+	Requests    int
+	InputTok    int64
+	OutputTok   int64
+	CacheRead   int64
+	CacheWrite  int64
+	Cost        float64
+	IsFree      bool
+	CostUnknown bool
+	Models      []string
+
+	costKnown   int
+	costUnknown int
 }
 
 // BuildProjectRows aggregates stats per project (by working directory).
@@ -161,12 +206,17 @@ func BuildProjectRows(ss []model.Session) []ProjectRow {
 		pr.OutputTok += s.OutputTokens
 		pr.CacheRead += s.CacheRead
 		pr.CacheWrite += s.CacheWrite
-		cost, _ := SessionCost(&s)
+		cost, _, unknown := SessionCostInfo(&s)
 		pr.Cost += cost
+		if unknown {
+			pr.costUnknown++
+		} else {
+			pr.costKnown++
+		}
 		// IsFree is true only if ALL sessions in the project carry no cost
-		// (authoritative credit/ACU or estimate). Any non-zero cost makes it
-		// a paid project. (Starts true; flipped off on first paid session.)
-		if cost > 0 {
+		// (authoritative credit/ACU or a known free model). Any non-zero cost
+		// or any unknown price makes it not-free.
+		if cost > 0 || unknown {
 			pr.IsFree = false
 		}
 		// Collect unique models.
@@ -181,6 +231,10 @@ func BuildProjectRows(ss []model.Session) []ProjectRow {
 	}
 	rows := make([]ProjectRow, 0, len(byProj))
 	for _, pr := range byProj {
+		// A project is "unknown" only when none of its sessions has a usable
+		// price; a partially known total stays a number, because dropping it
+		// to n/a would hide the sessions that do have a figure.
+		pr.CostUnknown = pr.costKnown == 0 && pr.costUnknown > 0
 		rows = append(rows, *pr)
 	}
 	sort.Slice(rows, func(i, j int) bool {
@@ -469,6 +523,7 @@ type ModelRow struct {
 	ACUCost      float64
 	EstCost      float64
 	IsFree       bool
+	CostUnknown  bool
 	TTFTP50      float64
 	TTFTP95      float64
 	TotalP50     float64
@@ -580,7 +635,8 @@ func BuildModelRows(ss []model.Session) []ModelRow {
 			CreditCost:   ms.CreditCost,
 			ACUCost:      ms.ACUCost,
 			EstCost:      est,
-			IsFree:       p.Free,
+			IsFree:       p.Free && p.Priced(),
+			CostUnknown:  ms.CreditCost == 0 && ms.ACUCost == 0 && !p.Priced(),
 			TTFTP50:      model.Percentile(ms.TTFTs, 50),
 			TTFTP95:      model.Percentile(ms.TTFTs, 95),
 			TotalP50:     model.Percentile(ms.TotalTimes, 50),

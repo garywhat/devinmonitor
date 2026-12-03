@@ -387,6 +387,33 @@ func blockColumns(compact bool) []blockColumn {
 	return out
 }
 
+// blockHeader localises a column header for display. The canonical English
+// string stays inside blockColumns: compact mode selects columns by comparing
+// it, so translating there would silently change which columns are dropped.
+func blockHeader(h string) string {
+	switch h {
+	case "Window":
+		return tr("blockCol.window", "Window")
+	case "Models":
+		return tr("blockCol.models", "Models")
+	case "Input":
+		return tr("blockCol.input", "Input")
+	case "Output":
+		return tr("blockCol.output", "Output")
+	case "Cache Read":
+		return tr("blockCol.cacheReadCol", "Cache Read")
+	case "Cache Write":
+		return tr("blockCol.cacheWriteCol", "Cache Write")
+	case "Total Tokens":
+		return tr("blockCol.totalTokens", "Total Tokens")
+	case "Cost":
+		return tr("blockCol.costCol", "Cost")
+	case "Status":
+		return tr("blockCol.statusCol", "Status")
+	}
+	return h
+}
+
 // renderBlockTable renders one row per block (already ordered), plus a TOTALS
 // row summing the non-gap rows in view.
 func renderBlockTable(bs []limit.Block, now time.Time, compact bool) string {
@@ -394,7 +421,7 @@ func renderBlockTable(bs []limit.Block, now time.Time, compact bool) string {
 	headers := make([]string, len(cols))
 	var right []int
 	for i, c := range cols {
-		headers[i] = c.header
+		headers[i] = blockHeader(c.header)
 		if c.numeric {
 			right = append(right, i)
 		}

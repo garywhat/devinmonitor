@@ -96,14 +96,14 @@ func RenderDeltaBanner(ss []model.Session) string {
 		When:   now.Format(time.RFC3339),
 	})
 
-	label := "since last check"
+	label := i18n.T("metric.deltaSince")
 	if prev.When == "" {
-		label = "first check (no prior snapshot)"
+		label = i18n.T("metric.deltaFirst")
 	} else if t, err := time.Parse(time.RFC3339, prev.When); err == nil {
-		label = "since last check " + humanizeAge(now.Sub(t))
+		label = i18n.T("metric.deltaSince") + " " + humanizeAge(now.Sub(t))
 	}
 
-	body := fmt.Sprintf("Δ %s:  %s cost,  %s tokens", label, costDelta, tokenDelta)
+	body := i18n.T("metric.deltaBody", map[string]interface{}{"Label": label, "Cost": costDelta, "Tokens": tokenDelta})
 	return lipgloss.NewStyle().
 		Bold(true).
 		Foreground(lipgloss.Color("39")).

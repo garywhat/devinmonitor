@@ -857,10 +857,7 @@ func cmdModels() *cobra.Command {
 					i18n.T("dash.latency.trunc"),
 				).RightAlign(1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12)
 				for _, row := range rows {
-					costStr := report.FormatCost(row.CreditCost+row.ACUCost, row.IsFree)
-					if row.CreditCost == 0 && row.ACUCost == 0 && row.EstCost > 0 {
-						costStr = report.FormatCost(row.EstCost, row.IsFree) + " " + i18n.T("common.est")
-					}
+					costStr := modelCostString(row)
 					t.Row(
 						row.Name,
 						fmt.Sprintf("%d", row.Sessions),
@@ -907,10 +904,7 @@ func cmdModels() *cobra.Command {
 					i18n.T("common.speed"),
 				).RightAlign(1, 2, 3, 4, 6, 7, 8, 9, 10)
 				for _, row := range rows {
-					costStr := report.FormatCost(row.CreditCost+row.ACUCost, row.IsFree)
-					if row.CreditCost == 0 && row.ACUCost == 0 && row.EstCost > 0 {
-						costStr = report.FormatCost(row.EstCost, row.IsFree) + " " + i18n.T("common.est")
-					}
+					costStr := modelCostString(row)
 					t.Row(
 						row.Name,
 						fmt.Sprintf("%d", row.Sessions),
@@ -944,6 +938,22 @@ func cmdModels() *cobra.Command {
 	}
 	c.Flags().BoolVar(&verbose, "verbose", false, "show latency columns (TTFT, total time, truncation %)")
 	return c
+}
+
+// modelCostString renders one model row's cost, keeping "unknown" distinct
+// from a real zero. An unpriced model used to print "free" because the zero
+// value of the price table was indistinguishable from a free model.
+func modelCostString(row report.ModelRow) string {
+	if row.CostUnknown {
+		return "n/a"
+	}
+	if cost := row.CreditCost + row.ACUCost; cost > 0 {
+		return report.FormatCost(cost, row.IsFree)
+	}
+	if row.EstCost > 0 {
+		return report.FormatCost(row.EstCost, row.IsFree) + " " + i18n.T("common.est")
+	}
+	return report.FormatCost(0, row.IsFree)
 }
 
 // ---- model <name> ----

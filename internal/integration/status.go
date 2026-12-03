@@ -149,8 +149,8 @@ func renderSnapshotPanel(ss []model.Session, now time.Time, cfg *config.Config) 
 	monthBasis := export.CostBasisOfSessionsSince(ss, monthStart)
 	allBasis := export.CostBasisOfSessions(ss)
 
-	fmt.Println(ui.Panel("DevinMonitor Status", fmt.Sprintf(
-		"Active sessions:  %d\nToday's cost:     $%.2f  [%s] %s\nWeek's cost:      $%.2f  %s\nMonth's cost:     $%.2f  %s\nTotal cost:       $%.2f  %s\nTotal sessions:   %d\nTotal requests:   %d\nBudget daily:     $%.2f\nBudget monthly:   $%.2f\nACU rate:         %.2f USD/ACU\nPlan:             %s",
+	fmt.Println(ui.Panel(i18n.T("panel.status"), fmt.Sprintf(
+		i18n.T("metric.activeSessions")+":  %d\n"+i18n.T("metric.todaysCost")+":     $%.2f  [%s] %s\n"+i18n.T("metric.weeksCost")+":      $%.2f  %s\n"+i18n.T("metric.monthsCost")+":     $%.2f  %s\n"+i18n.T("metric.totalCostLabel")+":       $%.2f  %s\n"+i18n.T("metric.totalSessions")+":   %d\n"+i18n.T("metric.totalRequests")+":   %d\n"+i18n.T("metric.budgetDaily")+":     $%.2f\n"+i18n.T("metric.budgetMonthly")+":   $%.2f\n"+i18n.T("metric.acuRate")+":         %.2f USD/ACU\n"+i18n.T("metric.planLabel")+":             %s",
 		sum.ActiveSess,
 		sum.TodayCost, sum.Provenance, todayBasis.Tag(),
 		sum.WeekCost, weekBasis.Tag(),
@@ -169,7 +169,7 @@ func renderSnapshotPanel(ss []model.Session, now time.Time, cfg *config.Config) 
 
 	if len(active) > 0 {
 		fmt.Println()
-		t := ui.NewTable("ID", "Title", "Model", "Last Activity")
+		t := ui.NewTable(i18n.T("common.id"), i18n.T("common.title"), i18n.T("common.model"), i18n.T("metric.lastActivity"))
 		for _, s := range active {
 			ago := now.Sub(s.LastActivityAt).Round(time.Second)
 			t.Row(s.ID, s.Title, s.Model, fmt.Sprintf("%s ago", ago))

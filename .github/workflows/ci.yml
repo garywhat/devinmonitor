@@ -29,6 +29,12 @@ jobs:
       - name: Go vet
         run: go vet ./...
 
+      - name: Go test
+        run: go test -count=1 ./...
+
+      - name: Coverage gate
+        run: ./scripts/coverage-gate.sh
+
       - name: Build (linux/amd64)
         run: go build -ldflags "-s -w -X main.version=ci" -o devinmonitor .
 

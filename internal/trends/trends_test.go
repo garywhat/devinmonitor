@@ -625,7 +625,7 @@ func TestRenderDeltaBanner_FirstCheckThenSignedDelta(t *testing.T) {
 	if !strings.Contains(first, "first check (no prior snapshot)") {
 		t.Errorf("first banner = %q, want the first-check label", first)
 	}
-	if !strings.Contains(first, "free cost") || !strings.Contains(first, "0 tokens") {
+	if !strings.Contains(first, "$0.00 cost") || !strings.Contains(first, "0 tokens") {
 		t.Errorf("first banner = %q, want zero cost/token deltas", first)
 	}
 

@@ -8,6 +8,8 @@ package trends
 
 import (
 	"fmt"
+
+	"github.com/garywhat/devinmonitor/internal/i18n"
 	"sort"
 	"strings"
 	"time"
@@ -99,8 +101,10 @@ func RenderDailyCostChart(rows []report.TimeRow, days int, height int) string {
 		max = 1
 	}
 	body := renderBarChart(values, labels, height, true)
-	header := fmt.Sprintf("Daily cost (max %s) — last %d days\n",
-		report.FormatCost(max, false), len(pts))
+	header := i18n.T("metric.dailyCostTitle", map[string]interface{}{
+		"Max":  report.FormatCost(max, false),
+		"Days": len(pts),
+	}) + "\n"
 	return header + body
 }
 

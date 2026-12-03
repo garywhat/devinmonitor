@@ -205,14 +205,20 @@ type Notification struct {
 
 // SessionListItem is a compact session row for `ls --json`.
 type SessionListItem struct {
-	ID       string  `json:"id"`
-	Title    string  `json:"title"`
-	Model    string  `json:"model"`
-	Project  string  `json:"project"`
-	Cost     float64 `json:"cost"`
-	Tokens   int64   `json:"tokens"`
-	Duration string  `json:"duration"`
-	Status   string  `json:"status"`
+	ID      string  `json:"id"`
+	Title   string  `json:"title"`
+	Model   string  `json:"model"`
+	Project string  `json:"project"`
+	Cost    float64 `json:"cost"`
+	// CostUnknown means no official cost and no price for the model: Cost is
+	// not zero, it is undetermined. Consumers must not treat it as free.
+	CostUnknown bool `json:"costUnknown"`
+	// Source is sessions_db or transcript, so a consumer can tell a
+	// full-metrics row from one recovered out of Devin's pruned history.
+	Source   string `json:"source"`
+	Tokens   int64  `json:"tokens"`
+	Duration string `json:"duration"`
+	Status   string `json:"status"`
 }
 
 // AlertItem is a single alert for `alerts --json`.

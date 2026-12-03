@@ -153,10 +153,16 @@ func readTranscript(path string) (model.Session, bool) {
 		ToolCalls:   map[string]int{},
 	}
 
-	// Timestamps and tool usage come from the steps, which carry a real
-	// per-step clock (every step has one) and the tool calls themselves.
-	for _, st := range tf.Steps {
-		if ts, ok := parseRFC3339(st.Timestamp); ok {
+	// Timestamps, messages and tool calls come from the steps, which carry a
+	// real per-step clock (every step has one) and the tool calls themselves.
+	//
+	// Each agent step becomes one assistant message. Without this the session
+	// existed only as session-level totals, so every message-based report
+	// (daily/weekly/monthly/models/tools) silently skipped it while `cost` and
+	// `sessions` counted it -- two totals that disagreed on the same machine.
+	for i, st := range tf.Steps {
+		ts, ok := parseRFC3339(st.Timestamp)
+		if ok {
 			if s.CreatedAt.IsZero() || ts.Before(s.CreatedAt) {
 				s.CreatedAt = ts
 			}
@@ -164,37 +170,46 @@ func readTranscript(path string) (model.Session, bool) {
 				s.LastActivityAt = ts
 			}
 		}
-		if st.Source == "agent" {
-			s.AssistantCount++
-			if st.ModelName != "" {
-				s.LatestModel = st.ModelName
+		if st.Source != "agent" {
+			continue
+		}
+		msg := model.Message{
+			NodeID:          i + 1,
+			Role:            "assistant",
+			CreatedAt:       ts,
+			GenerationModel: st.ModelName,
+			MessageID:       fmt.Sprintf("transcript:%s:%d", tf.SessionID, i),
+		}
+		if st.Metrics != nil {
+			prompt := st.Metrics.PromptTokens
+			cached := st.Metrics.CachedTokens
+			if cached > prompt {
+				cached = prompt // malformed file: never produce a negative count
 			}
-			for _, tc := range st.ToolCalls {
-				if tc.FunctionName != "" {
-					s.ToolCalls[tc.FunctionName]++
-				}
+			msg.Metrics = &model.Metrics{
+				InputTokens:     prompt - cached,
+				OutputTokens:    st.Metrics.CompletionTokens,
+				CacheReadTokens: cached,
 			}
 		}
+		for _, tc := range st.ToolCalls {
+			if tc.FunctionName == "" {
+				continue
+			}
+			msg.ToolCalls = append(msg.ToolCalls, model.ToolCall{
+				ID:        tc.ToolCallID,
+				Name:      tc.FunctionName,
+				Arguments: string(tc.Arguments),
+			})
+		}
+		s.Messages = append(s.Messages, msg)
 	}
 
-	// Tokens from final_metrics: the authoritative totals, verified to equal
-	// the per-step sums on every transcript measured.
-	//
-	// The conversion is the important part. ATIF's prompt_tokens is the whole
-	// prompt INCLUDING what was served from cache, while sessions.db keeps
-	// uncached input and cache reads in separate columns. Subtracting cached
-	// here is what makes a transcript session comparable with a database
-	// session at all; without it every transcript session would look like it
-	// sent its entire cached context as fresh input.
-	prompt := tf.Final.TotalPromptTokens
-	cached := tf.Final.TotalCachedTokens
-	if cached > prompt {
-		// Defensive: a malformed file must not produce a negative count.
-		cached = prompt
-	}
-	s.CacheRead = cached
-	s.InputTokens = prompt - cached
-	s.OutputTokens = tf.Final.TotalCompletionTokens
+	// The last step is the best end-of-session signal even when it is a user
+	// or system step; keep it ahead of the last assistant message that
+	// aggregate() derives.
+	s.LastMessageAt = s.LastActivityAt
+	aggregate(&s)
 
 	// No cost accounting exists in a transcript. Leave it at zero rather than
 	// inferring one: the caller labels the row with its source, and CostBasis

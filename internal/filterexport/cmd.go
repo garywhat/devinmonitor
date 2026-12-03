@@ -482,8 +482,8 @@ func renderSessionTable(ss []model.Session) {
 	var totCost float64
 	anyEstimated := false
 	for _, row := range rows {
-		costStr := report.FormatCost(row.Cost, row.IsFree)
-		if row.CostEstimated {
+		costStr := report.FormatCostState(row.Cost, row.IsFree, row.CostUnknown)
+		if row.CostEstimated && !row.CostUnknown {
 			costStr += " est"
 		}
 		t.Row(row.ID, row.Title, row.Model, row.Mode, row.Project,
@@ -522,14 +522,16 @@ func writeJSONSessionList(ss []model.Session) {
 		dur := s.LastActivityAt.Sub(s.CreatedAt)
 		cost, _ := report.SessionCost(&s)
 		items = append(items, model.SessionListItem{
-			ID:       s.ID,
-			Title:    s.Title,
-			Model:    s.Model,
-			Project:  s.WorkingDir,
-			Cost:     cost,
-			Tokens:   s.InputTokens + s.OutputTokens,
-			Duration: report.FormatDur(dur),
-			Status:   s.AgentMode,
+			ID:          s.ID,
+			Title:       s.Title,
+			Model:       s.Model,
+			Project:     s.WorkingDir,
+			Cost:        cost,
+			CostUnknown: report.SessionCostUnknown(&s),
+			Source:      string(s.Source),
+			Tokens:      s.InputTokens + s.OutputTokens,
+			Duration:    report.FormatDur(dur),
+			Status:      s.AgentMode,
 		})
 	}
 	enc := json.NewEncoder(os.Stdout)

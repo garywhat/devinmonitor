@@ -97,10 +97,17 @@ type Session struct {
 	AgentMode      string // normal / plan / bypass
 	CreatedAt      time.Time
 	LastActivityAt time.Time
-	Title          string
-	MainChainID    int
-	Hidden         bool
-	WorkspaceDirs  []string
+	// LastMessageAt is the timestamp of the newest message read for this
+	// session. Devin's sessions.last_activity_at column is not trustworthy:
+	// background maintenance rewrites it in batches, so it can land weeks
+	// after the real last message. The reader replaces LastActivityAt with
+	// this value once messages are loaded, and keeps it separately so a
+	// caller can tell the two apart.
+	LastMessageAt time.Time
+	Title         string
+	MainChainID   int
+	Hidden        bool
+	WorkspaceDirs []string
 	// Source names where this session was read from.
 	//
 	// Devin prunes sessions.db but keeps transcripts/*.json, so a session can

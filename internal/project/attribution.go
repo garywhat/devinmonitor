@@ -68,7 +68,7 @@ func printProjectsBasic(rows []report.ProjectRow) {
 			report.FormatTok(row.InputTok),
 			report.FormatTok(row.OutputTok),
 			report.FormatTok(row.InputTok+row.OutputTok+row.CacheRead+row.CacheWrite),
-			report.FormatCost(row.Cost, row.IsFree),
+			report.FormatCostState(row.Cost, row.IsFree, row.CostUnknown),
 			compactModels(row.Models),
 		)
 	}

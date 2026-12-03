@@ -410,6 +410,9 @@ func aggregate(s *model.Session) {
 	toolCallIDToAgentID := map[string]string{}
 
 	for _, m := range s.Messages {
+		if m.CreatedAt.After(s.LastMessageAt) {
+			s.LastMessageAt = m.CreatedAt
+		}
 		// Tool result messages contain "Background subagent started with agent_id=XXX".
 		if m.Role == "tool" {
 			if aid := extractAgentID(m.Content); aid != "" && m.ToolCallID != "" {
@@ -517,6 +520,22 @@ func aggregate(s *model.Session) {
 		if m.GenerationModel != "" {
 			s.LatestModel = m.GenerationModel
 		}
+	}
+
+	// Replace the batch-written last_activity_at column with the newest
+	// message timestamp.
+	//
+	// Devin's background maintenance rewrites last_activity_at for several
+	// sessions at once: on the reference database four sessions shared a
+	// timestamp within five seconds while their real activity was weeks
+	// apart, and one session's value was 38 days after its last message.
+	// Every time-based projection (daily/weekly/monthly cost, durations,
+	// budget windows, idle alerts, git correlation) reads LastActivityAt, so
+	// normalising it here fixes them all at once instead of leaving each
+	// caller to remember the caveat. A session with no messages keeps the
+	// column value, since there is no better signal.
+	if s.LastMessageAt.After(s.CreatedAt) {
+		s.LastActivityAt = s.LastMessageAt
 	}
 }
 
