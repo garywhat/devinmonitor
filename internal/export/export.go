@@ -50,13 +50,16 @@ type ExpCompaction struct {
 
 // ExpSession is a normalized session for export.
 type ExpSession struct {
-	ID               string    `json:"id"`
-	Title            string    `json:"title"`
-	Project          string    `json:"project"`
-	WorkingDir       string    `json:"working_dir"`
-	Model            string    `json:"model"`
-	AgentMode        string    `json:"agent_mode"`
-	BackendType      string    `json:"backend_type"`
+	ID          string `json:"id"`
+	Title       string `json:"title"`
+	Project     string `json:"project"`
+	WorkingDir  string `json:"working_dir"`
+	Model       string `json:"model"`
+	AgentMode   string `json:"agent_mode"`
+	BackendType string `json:"backend_type"`
+	// Source is sessions_db or transcript. A transcript row was recovered
+	// from Devin's pruned history: per-step metrics, no provider accounting.
+	Source           string    `json:"source"`
 	CreatedAt        time.Time `json:"created_at"`
 	LastActivityAt   time.Time `json:"last_activity_at"`
 	DurationSec      float64   `json:"duration_sec"`
@@ -87,6 +90,9 @@ type ExpSession struct {
 	ACUCost        float64 `json:"acu_cost"`
 	EstimatedCost  float64 `json:"estimated_cost"`
 	IsFree         bool    `json:"is_free"`
+	// CostUnknown means neither provider accounting nor a usable price
+	// exists; EstimatedCost is then not a zero-dollar fact.
+	CostUnknown bool `json:"cost_unknown"`
 	// CostBasis names the meter behind this session's cost. The three component
 	// fields above say what the components ARE, but not which one is "the" cost
 	// for this session: that takes the precedence rule (credit/ACU wins when
@@ -136,6 +142,7 @@ func BuildDocument(ss []model.Session, includeRequests bool) Document {
 			Model:            s.Model,
 			AgentMode:        s.AgentMode,
 			BackendType:      s.BackendType,
+			Source:           string(s.Source),
 			CreatedAt:        s.CreatedAt,
 			LastActivityAt:   s.LastActivityAt,
 			DurationSec:      s.LastActivityAt.Sub(s.CreatedAt).Seconds(),
@@ -158,7 +165,8 @@ func BuildDocument(ss []model.Session, includeRequests bool) Document {
 			CreditCost:     s.CreditCost,
 			ACUCost:        s.ACUCost,
 			EstimatedCost:  est,
-			IsFree:         p.Free,
+			IsFree:         p.Free && p.Priced(),
+			CostUnknown:    s.CreditCost == 0 && s.ACUCost == 0 && !p.Priced(),
 			CostBasis:      string(SessionCostBasis(&s)),
 			ToolCalls:      s.ToolCalls,
 		}

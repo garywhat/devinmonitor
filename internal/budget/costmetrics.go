@@ -21,6 +21,10 @@ type CostSummary struct {
 	ActiveDays    int
 	MostExpensive []SessionCostRow
 	AvgPerSession float64
+	// UnknownSessions counts sessions with neither provider accounting nor a
+	// usable price. Their cost contributes 0 to the totals, so a non-zero
+	// count means the money figures are a floor, not a complete bill.
+	UnknownSessions int
 }
 
 // SessionCostRow is a single session ranked by cost.
@@ -30,6 +34,7 @@ type SessionCostRow struct {
 	Model     string
 	Cost      float64
 	Estimated bool
+	Unknown   bool
 	Requests  int
 	CreatedAt time.Time
 }
@@ -45,13 +50,17 @@ func ComputeCostSummary(ss []model.Session, now time.Time) CostSummary {
 
 	for i := range ss {
 		s := &ss[i]
-		cost, est := report.SessionCost(s)
+		cost, est, unknown := report.SessionCostInfo(s)
+		if unknown {
+			out.UnknownSessions++
+		}
 		rows = append(rows, SessionCostRow{
 			ID:        s.ID,
 			Title:     s.Title,
 			Model:     s.Model,
 			Cost:      cost,
 			Estimated: est,
+			Unknown:   unknown,
 			Requests:  s.AssistantCount,
 			CreatedAt: s.CreatedAt,
 		})

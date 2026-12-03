@@ -46,7 +46,11 @@ func Init() error {
 			}
 			catalogs[loc] = flat
 		}
-		current = detectLocale()
+		// Do not overwrite a locale set before lazy initialisation (tests and
+		// library callers may call SetLocale first).
+		if current == "" {
+			current = detectLocale()
+		}
 	})
 	return loadErr
 }
@@ -144,6 +148,11 @@ func Locales() []string { return locales }
 // Missing keys fall back to English, then to the key itself.
 // Template data uses {{.Field}} placeholders (text/template syntax).
 func T(key string, data ...map[string]interface{}) string {
+	// Library callers (and package tests) use T without main's Init; loading
+	// lazily keeps a translated string from degrading to its key there.
+	if len(catalogs) == 0 {
+		_ = Init()
+	}
 	if len(catalogs) == 0 {
 		return key
 	}

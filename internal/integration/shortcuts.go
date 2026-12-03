@@ -203,14 +203,16 @@ var cmdSessionsEnhanced = func() *cobra.Command {
 							status = "active"
 						}
 						items = append(items, model.SessionListItem{
-							ID:       row.ID,
-							Title:    row.Title,
-							Model:    row.Model,
-							Project:  row.Project,
-							Cost:     row.Cost,
-							Tokens:   row.InputTok + row.OutputTok,
-							Duration: report.FormatDur(row.Duration),
-							Status:   status,
+							ID:          row.ID,
+							Title:       row.Title,
+							Model:       row.Model,
+							Project:     row.Project,
+							Cost:        row.Cost,
+							CostUnknown: row.CostUnknown,
+							Source:      row.Source,
+							Tokens:      row.InputTok + row.OutputTok,
+							Duration:    report.FormatDur(row.Duration),
+							Status:      status,
 						})
 					}
 					enc := json.NewEncoder(os.Stdout)
@@ -304,8 +306,8 @@ func buildSessionsTable(rows []report.SessionRow, verbose bool) *ui.TableBuilder
 		var totIn, totOut, totCR int64
 		var totCost float64
 		for _, row := range rows {
-			costStr := report.FormatCost(row.Cost, row.IsFree)
-			if row.CostEstimated && row.Cost > 0 {
+			costStr := report.FormatCostState(row.Cost, row.IsFree, row.CostUnknown)
+			if row.CostEstimated && row.Cost > 0 && !row.CostUnknown {
 				costStr += " est"
 			}
 			subs := "-"
@@ -342,8 +344,8 @@ func buildSessionsTable(rows []report.SessionRow, verbose bool) *ui.TableBuilder
 		var totIn int64
 		var totCost float64
 		for _, row := range rows {
-			costStr := report.FormatCost(row.Cost, row.IsFree)
-			if row.CostEstimated && row.Cost > 0 {
+			costStr := report.FormatCostState(row.Cost, row.IsFree, row.CostUnknown)
+			if row.CostEstimated && row.Cost > 0 && !row.CostUnknown {
 				costStr += " est"
 			}
 			t.Row(

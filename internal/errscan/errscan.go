@@ -457,10 +457,10 @@ var cmdErrors = func() *cobra.Command {
 
 			if rep.Total == 0 {
 				if sessionID != "" {
-					fmt.Printf("No errors found in session %s.\n", sessionID)
+					fmt.Println(i18n.T("metric.noErrorsSession", map[string]interface{}{"Session": sessionID}))
 					return
 				}
-				fmt.Println("No errors found.")
+				fmt.Println(i18n.T("metric.noErrors"))
 				return
 			}
 			renderReport(rep, examples)
@@ -483,8 +483,11 @@ func renderReport(rep *Report, examples int) {
 		t.Row(c.Category, strconv.Itoa(c.Count), fmt.Sprintf("%.1f%%", c.Percent))
 	}
 	fmt.Println(t.String())
-	fmt.Printf("Total: %d errors across %d assistant messages (error rate %.1f%%)\n",
-		rep.Total, rep.AssistantMessages, rep.ErrorRate)
+	fmt.Println(i18n.T("metric.errorSummary", map[string]interface{}{
+		"Total":    rep.Total,
+		"Messages": rep.AssistantMessages,
+		"Rate":     fmt.Sprintf("%.1f", rep.ErrorRate),
+	}))
 
 	if examples <= 0 {
 		return

@@ -40,8 +40,20 @@ var builtinPricing = []Pricing{
 	{Model: "gemini-2.5-flash", InputPerM: 0.075, OutputPerM: 0.30, CacheReadPerM: 0.0188},
 }
 
+// Priced reports whether this entry is a real price signal: an explicitly
+// free model, or one with at least one non-zero rate.
+//
+// The zero value returned by LookupPricing for an unknown model is NOT a
+// price of zero -- it means "we do not know". Collapsing the two made every
+// unpriced model print as "free" (sessions, models, exports), which is the
+// same class of plausible-but-wrong number this package avoids elsewhere.
+func (p Pricing) Priced() bool {
+	return p.Free || p.InputPerM > 0 || p.OutputPerM > 0 || p.CacheReadPerM > 0 || p.CacheWritePerM > 0
+}
+
 // LookupPricing returns pricing for a model name, with a fuzzy match fallback.
-// Unknown models return a zero-value Pricing (caller treats as free/unknown).
+// Unknown models return a zero-value Pricing; callers must use Priced() to
+// tell "unknown" apart from "free".
 //
 // Three sources are consulted, in order: a user override installed with
 // SetPricingOverrides, then the built-in table, then a zero value. The model

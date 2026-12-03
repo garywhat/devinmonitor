@@ -3,6 +3,8 @@ package export
 import (
 	"encoding/json"
 	"fmt"
+
+	"github.com/garywhat/devinmonitor/internal/i18n"
 	"io"
 	"strings"
 	"time"
@@ -108,10 +110,16 @@ func mixedBasisWarning(snap StatusSnapshot) string {
 // "single-line status" distinction did not exist.
 func FullStatus(snap StatusSnapshot) string {
 	lines := []string{
-		fmt.Sprintf("Generated: %s", snap.GeneratedAt.Format("2006-01-02 15:04:05")),
-		fmt.Sprintf("Today:     $%.2f %s", snap.TodayCost, status.NormalizeCostBasis(snap.TodayBasis).Tag()),
-		fmt.Sprintf("Month:     $%.2f %s", snap.MonthCost, status.NormalizeCostBasis(snap.MonthBasis).Tag()),
-		fmt.Sprintf("Sessions:  %d", snap.Sessions),
+		i18n.T("statusline.generated", map[string]interface{}{"At": snap.GeneratedAt.Format("2006-01-02 15:04:05")}),
+		i18n.T("statusline.today", map[string]interface{}{
+			"Cost":  fmt.Sprintf("%.2f", snap.TodayCost),
+			"Basis": status.NormalizeCostBasis(snap.TodayBasis).Tag(),
+		}),
+		i18n.T("statusline.month", map[string]interface{}{
+			"Cost":  fmt.Sprintf("%.2f", snap.MonthCost),
+			"Basis": status.NormalizeCostBasis(snap.MonthBasis).Tag(),
+		}),
+		i18n.T("statusline.sessions", map[string]interface{}{"Count": snap.Sessions}),
 	}
 	// The legend is the part that stops the comparison: the tag names the meter,
 	// the sentence says the meters are not convertible. It is printed against

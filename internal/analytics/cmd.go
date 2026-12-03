@@ -61,20 +61,20 @@ func cmdCache() *cobra.Command {
 			}
 			stats := CacheStatsAggregate(ss)
 
-			fmt.Println(ui.Panel("Cache Statistics", cacheReport(stats, ss), 60))
+			fmt.Println(ui.Panel(i18n.T("panel.cacheStatistics"), cacheReport(stats, ss), 60))
 		},
 	}
 }
 
 func cacheReport(stats model.CacheStats, ss []model.Session) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Cache Read Tokens:  %s\n", report.FormatTok(stats.CacheRead))
-	fmt.Fprintf(&b, "Cache Write Tokens: %s\n", report.FormatTok(stats.CacheWrite))
-	fmt.Fprintf(&b, "Input Tokens:       %s\n", report.FormatTok(stats.InputTokens))
-	fmt.Fprintf(&b, "\nHit Ratio:   %.1f%%\n", stats.HitRatio*100)
-	fmt.Fprintf(&b, "Leverage:    %.1f%%\n", stats.Leverage*100)
-	fmt.Fprintf(&b, "Savings:     $%.2f\n", stats.SavingsUSD)
-	fmt.Fprintf(&b, "\nCache Hit vs Miss:\n%s\n", CacheDonut(stats.HitRatio, 40))
+	fmt.Fprintf(&b, "%s:  %s\n", i18n.T("metric.cacheReadTokens"), report.FormatTok(stats.CacheRead))
+	fmt.Fprintf(&b, "%s: %s\n", i18n.T("metric.cacheWriteTokens"), report.FormatTok(stats.CacheWrite))
+	fmt.Fprintf(&b, "%s:       %s\n", i18n.T("metric.inputTokens"), report.FormatTok(stats.InputTokens))
+	fmt.Fprintf(&b, "\n%s:   %.1f%%\n", i18n.T("metric.hitRatio"), stats.HitRatio*100)
+	fmt.Fprintf(&b, "%s:    %.1f%%\n", i18n.T("metric.leverage"), stats.Leverage*100)
+	fmt.Fprintf(&b, "%s:     $%.2f\n", i18n.T("metric.savings"), stats.SavingsUSD)
+	fmt.Fprintf(&b, "\n%s:\n%s\n", i18n.T("metric.cacheHitVsMiss"), CacheDonut(stats.HitRatio, 40))
 
 	// Per-session breakdown (top 10).
 	if len(ss) > 0 {
@@ -97,11 +97,11 @@ func cacheReport(stats model.CacheStats, ss []model.Session) string {
 		if len(rows) < max {
 			max = len(rows)
 		}
-		fmt.Fprintf(&b, "\nTop Sessions by Cache Read:\n")
+		fmt.Fprintf(&b, "\n%s:\n", i18n.T("metric.topSessionsByCacheRead"))
 		for i := 0; i < max; i++ {
 			title := rows[i].title
 			if title == "" {
-				title = "(untitled)"
+				title = i18n.T("metric.untitled")
 			}
 			if len(title) > 30 {
 				title = title[:30]
@@ -155,7 +155,7 @@ func cmdEfficiency() *cobra.Command {
 				}
 			}
 
-			fmt.Println(ui.Panel("Efficiency & Productivity", b.String(), 60))
+			fmt.Println(ui.Panel(i18n.T("panel.efficiencyProductivity"), b.String(), 60))
 		},
 	}
 }
@@ -536,7 +536,7 @@ func cmdContext() *cobra.Command {
 				}
 			}
 
-			fmt.Println(ui.Panel("Context Analysis", b.String(), 60))
+			fmt.Println(ui.Panel(i18n.T("panel.contextAnalysis"), b.String(), 60))
 		},
 	}
 }
@@ -569,27 +569,27 @@ func cmdAnalytics() *cobra.Command {
 
 			// Cache summary.
 			cacheStats := CacheStatsAggregate(ss)
-			fmt.Println(ui.Panel("Cache", cacheSummary(cacheStats), 60))
+			fmt.Println(ui.Panel(i18n.T("panel.cache"), cacheSummary(cacheStats), 60))
 			fmt.Println()
 
 			// Efficiency summary.
 			em := ComputeEfficiency(ss)
-			fmt.Println(ui.Panel("Efficiency", efficiencySummary(em), 60))
+			fmt.Println(ui.Panel(i18n.T("panel.efficiency"), efficiencySummary(em), 60))
 			fmt.Println()
 
 			// Task categories.
 			cats := TaskCategories(ss)
-			fmt.Println(ui.Panel("Task Categories", taskSummary(cats), 60))
+			fmt.Println(ui.Panel(i18n.T("panel.taskCategories"), taskSummary(cats), 60))
 			fmt.Println()
 
 			// Waste findings.
 			findings := WasteScan(ss)
-			fmt.Println(ui.Panel("Optimization Findings", wasteSummary(findings), 60))
+			fmt.Println(ui.Panel(i18n.T("panel.optimizationFindings"), wasteSummary(findings), 60))
 			fmt.Println()
 
 			// Compaction.
 			comp := CompactionStats(ss)
-			fmt.Println(ui.Panel("Compaction", compactionSummary(comp), 60))
+			fmt.Println(ui.Panel(i18n.T("panel.compaction"), compactionSummary(comp), 60))
 		},
 	}
 	c.Flags().IntVar(&days, "days", 0, "number of days to analyze (0 = all)")
@@ -597,20 +597,28 @@ func cmdAnalytics() *cobra.Command {
 }
 
 func cacheSummary(stats model.CacheStats) string {
-	return fmt.Sprintf("Hit Ratio:  %.1f%%\nLeverage:   %.1f%%\nSavings:    $%.2f\nCache Read: %s\nInput:      %s",
-		stats.HitRatio*100, stats.Leverage*100, stats.SavingsUSD,
-		report.FormatTok(stats.CacheRead), report.FormatTok(stats.InputTokens))
+	return fmt.Sprintf("%s:  %.1f%%\n%s:   %.1f%%\n%s:    $%.2f\n%s: %s\n%s:      %s",
+		i18n.T("metric.hitRatio"), stats.HitRatio*100,
+		i18n.T("metric.leverage"), stats.Leverage*100,
+		i18n.T("metric.savings"), stats.SavingsUSD,
+		i18n.T("metric.cacheReadTokens"), report.FormatTok(stats.CacheRead),
+		i18n.T("metric.inputTokens"), report.FormatTok(stats.InputTokens))
 }
 
 func efficiencySummary(em EfficiencyMetrics) string {
-	return fmt.Sprintf("Grade:             %s\nTokens/Dollar:      %.0f\nTokens/Request:     %.0f\nOutput Verbosity:   %.0f tok/req\nTokens/Min:         %.0f\nCode Ratio:         %.2f",
-		em.Grade, em.Score.TokensPerDollar, em.Score.TokensPerRequest,
-		em.OutputVerbosity, em.TokensPerMin, em.CodeRatio)
+	return fmt.Sprintf("%s:             %s\n%s:      %.0f\n%s:     %.0f\n%s:   %.0f tok/req\n%s:         %.0f\n%s:         %.2f",
+		i18n.T("metric.grade"),
+		em.Grade,
+		i18n.T("metric.tokensPerDollar"), em.Score.TokensPerDollar,
+		i18n.T("metric.tokensPerRequest"), em.Score.TokensPerRequest,
+		i18n.T("metric.outputVerbosity"), em.OutputVerbosity,
+		i18n.T("metric.tokensPerMin"), em.TokensPerMin,
+		i18n.T("metric.codeRatio"), em.CodeRatio)
 }
 
 func taskSummary(cats []model.TaskCategory) string {
 	if len(cats) == 0 {
-		return "No sessions found."
+		return i18n.T("err.noSessions")
 	}
 	var b strings.Builder
 	var total int
@@ -629,7 +637,7 @@ func taskSummary(cats []model.TaskCategory) string {
 
 func wasteSummary(findings []model.WasteFinding) string {
 	if len(findings) == 0 {
-		return "No waste patterns detected."
+		return i18n.T("metric.noWaste")
 	}
 	var b strings.Builder
 	for i, f := range findings {
@@ -640,8 +648,10 @@ func wasteSummary(findings []model.WasteFinding) string {
 
 func compactionSummary(comp CompactionSummary) string {
 	if comp.TotalEvents == 0 {
-		return "No compaction events detected."
+		return i18n.T("metric.noCompaction")
 	}
-	return fmt.Sprintf("Events:          %d\nTokens Saved:    %s\nAverage Drop:    %.1f%%",
-		comp.TotalEvents, report.FormatTok(int64(comp.TotalTokensSaved)), comp.AvgDropPct)
+	return fmt.Sprintf("%s:          %d\n%s:    %s\n%s:    %.1f%%",
+		i18n.T("metric.events"), comp.TotalEvents,
+		i18n.T("metric.tokensSaved"), report.FormatTok(int64(comp.TotalTokensSaved)),
+		i18n.T("metric.averageDrop"), comp.AvgDropPct)
 }

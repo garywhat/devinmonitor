@@ -595,11 +595,20 @@ Devin CLI's writes.
 
 ### What is read today — and what is not
 
-The figures in this tool come from `sessions.db` **only**. Devin CLI also writes
+Two local sources are read. `sessions.db` is primary: it carries per-request
+metrics, latency, finish reasons and Devin's own ACU/credit accounting.
 `transcripts/*.json` (ATIF-v1.7 trajectories carrying `final_metrics` and
-per-step `steps`), and Devin Desktop can emit ACP event streams. Neither is
-ingested yet: they are candidate future sources, not current ones, so a figure
-shown here reflects `sessions.db` and nothing else.
+per-step `steps`) is a gap-filler: Devin prunes `sessions.db` but keeps the
+transcripts, so a session that no longer exists in the database is recovered
+from its transcript. The database wins on a conflict, because its granularity
+(per request) is finer than a transcript's (per step), and a transcript
+carries no cost accounting — such rows are labelled `transcript` and their
+cost is reported as unknown, never as `free`.
+
+Devin Desktop can also emit ACP event streams. Those are **not** read yet;
+they remain a candidate future source. A figure in this tool therefore
+reflects the local database plus whatever history only the transcripts still
+hold.
 
 ### Schema adaptation
 
@@ -791,9 +800,9 @@ What we do not have, stated plainly:
 
 - **Multi-agent breadth.** ccusage (18 sources), tokscale (50+) and codeburn (40
   tools) cover many CLIs; DevinMonitor reads Devin only.
-- **Transcript ingestion.** codeburn reads Devin's ATIF transcripts
-  (`~/.local/share/devin/cli/transcripts/*.json`) as its primary usage source.
-  We read `sessions.db` today and do not ingest transcripts or ACP events yet.
+- **ACP event ingestion.** codeburn reads Devin's ATIF transcripts and Devin
+  Desktop ACP streams. We read transcripts only to recover sessions that
+  `sessions.db` has already pruned; ACP event streams are not read yet.
 - **Desktop and menu-bar surfaces.** codeburn ships desktop, menu-bar and
   browser UIs; DevinMonitor is a CLI/TUI plus machine-readable interfaces.
 - **Server-side quota truth.** Claude-Code-Usage-Monitor can read the

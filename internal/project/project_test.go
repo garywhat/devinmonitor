@@ -283,15 +283,24 @@ func TestBuildProjectRows_SortsByRequestsDescending(t *testing.T) {
 }
 
 func TestBuildProjectRows_IsFreeOnlyWhenEverySessionIsFree(t *testing.T) {
+	// glm-5-2 is explicitly free in the pricing table; an unpriced model is
+	// "unknown", which is a different state (see the unknown case below).
 	free := report.BuildProjectRows([]model.Session{
-		{ID: "f1", WorkingDir: "/w/free", Model: unpricedModel},
-		{ID: "f2", WorkingDir: "/w/free", Model: unpricedModel, InputTokens: 1000},
+		{ID: "f1", WorkingDir: "/w/free", Model: "glm-5-2"},
+		{ID: "f2", WorkingDir: "/w/free", Model: "glm-5-2", InputTokens: 1000},
 	})
 	if len(free) != 1 || !free[0].IsFree {
 		t.Fatalf("got %+v, want a single free project", free)
 	}
-	if free[0].Cost != 0 {
-		t.Errorf("free project cost = %v, want 0", free[0].Cost)
+	if free[0].Cost != 0 || free[0].CostUnknown {
+		t.Errorf("free project = %+v, want cost 0 and not unknown", free[0])
+	}
+
+	unknown := report.BuildProjectRows([]model.Session{
+		{ID: "u1", WorkingDir: "/w/unknown", Model: unpricedModel, InputTokens: 1000},
+	})
+	if len(unknown) != 1 || unknown[0].IsFree || !unknown[0].CostUnknown {
+		t.Fatalf("got %+v, want an unknown-cost project (not free)", unknown)
 	}
 
 	mixed := report.BuildProjectRows([]model.Session{

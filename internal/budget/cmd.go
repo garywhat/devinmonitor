@@ -63,9 +63,9 @@ func cmdBudget() *cobra.Command {
 			cfg := config.Global()
 			now := time.Now()
 
-			fmt.Println(ui.Panel("Budget Guardrails", renderGuardrails(ss, cfg, now), 60))
+			fmt.Println(ui.Panel(i18n.T("panel.budgetGuardrails"), renderGuardrails(ss, cfg, now), 60))
 			fmt.Println()
-			fmt.Println(ui.Panel("Subscription Savings", renderSavings(ss, cfg, now), 60))
+			fmt.Println(ui.Panel(i18n.T("panel.subscriptionSavings"), renderSavings(ss, cfg, now), 60))
 		},
 	}
 	return c
@@ -111,7 +111,7 @@ func cmdBurnRate() *cobra.Command {
 			}
 			cfg := config.Global()
 			br := ComputeBurnRate(ss, cfg, time.Now())
-			fmt.Println(ui.Panel("Burn Rate", fmt.Sprintf(
+			fmt.Println(ui.Panel(i18n.T("panel.burnRate"), fmt.Sprintf(
 				"Per hour:   %s\nPer day:    %s\nPer week:   %s\nPer month:  %s",
 				report.FormatCost(br.PerHour, false),
 				report.FormatCost(br.PerDay, false),
@@ -149,7 +149,7 @@ func cmdProjection() *cobra.Command {
 			} else if cfg.BudgetMonthly > 0 {
 				days = "over budget"
 			}
-			fmt.Println(ui.Panel("Cost Projection", fmt.Sprintf(
+			fmt.Println(ui.Panel(i18n.T("panel.costProjection"), fmt.Sprintf(
 				"Predicted month-end:  %s\nRemaining budget:     %s\nDays to exhaustion:   %s\nConfidence:           %.0f%%",
 				report.FormatCost(p.PredictedMonthEnd, false),
 				remaining,
@@ -194,7 +194,7 @@ func cmdPlanShow() *cobra.Command {
 			if st.Overage > 0 {
 				over = fmt.Sprintf("  (overage: %.0f ACU)", st.Overage)
 			}
-			fmt.Println(ui.Panel("Plan Tracking", fmt.Sprintf(
+			fmt.Println(ui.Panel(i18n.T("panel.planTracking"), fmt.Sprintf(
 				"Plan:          %s\nMonthly cost:  %s\nACU limit:     %s\nACU used:      %.0f\nUsage:         %.1f%%%s",
 				st.Plan,
 				report.FormatCost(st.PlanMonthly, false),
@@ -257,7 +257,7 @@ func cmdCurrencyShow() *cobra.Command {
 				cur = "USD"
 			}
 			rate, ok := Rate(cur)
-			fmt.Println(ui.Panel("Currency", fmt.Sprintf(
+			fmt.Println(ui.Panel(i18n.T("panel.currency"), fmt.Sprintf(
 				"Currency:  %s\nSymbol:    %s\nRate:      1 USD = %.4f %s%s",
 				cur,
 				Symbol(cur),
@@ -336,8 +336,8 @@ func cmdTopCost() *cobra.Command {
 			var totReq int
 			var totCost float64
 			for i, row := range top {
-				costStr := report.FormatCost(row.Cost, false)
-				if row.Estimated && row.Cost > 0 {
+				costStr := report.FormatCostState(row.Cost, false, row.Unknown)
+				if row.Estimated && row.Cost > 0 && !row.Unknown {
 					costStr += " est"
 				}
 				t.Row(
@@ -383,8 +383,8 @@ func cmdCost() *cobra.Command {
 				cur = "USD"
 			}
 
-			fmt.Println(ui.Panel("Cost Summary", fmt.Sprintf(
-				"Total cost:        %s  (%s)\nTotal sessions:    %d\nTotal requests:    %d\nTotal tokens:      %s\nActive days:       %d\n\nCost per request:  %s  (%s)\nCost per session:  %s  (%s)\nCost per token:    $%.6f\nCost per day:      %s  (%s)",
+			body := fmt.Sprintf(
+				i18n.T("metric.totalCost")+":        %s  (%s)\n"+i18n.T("metric.totalSessions")+":    %d\n"+i18n.T("metric.totalRequests")+":    %d\n"+i18n.T("metric.totalTokens")+":      %s\n"+i18n.T("metric.activeDays")+":       %d\n\n"+i18n.T("metric.costPerRequest")+":  %s  (%s)\n"+i18n.T("metric.costPerSession")+":  %s  (%s)\n"+i18n.T("metric.costPerToken")+":    $%.6f\n"+i18n.T("metric.costPerDay")+":      %s  (%s)",
 				report.FormatCost(summary.TotalCost, false), FormatMoney(summary.TotalCost, cur),
 				summary.TotalSessions,
 				summary.TotalRequests,
@@ -394,7 +394,11 @@ func cmdCost() *cobra.Command {
 				report.FormatCost(summary.PerSession, false), FormatMoney(summary.PerSession, cur),
 				summary.PerToken,
 				report.FormatCost(summary.PerDay, false), FormatMoney(summary.PerDay, cur),
-			), 56))
+			)
+			if summary.UnknownSessions > 0 {
+				body += fmt.Sprintf("\n\n%s:      %d %s", i18n.T("metric.unknownCost"), summary.UnknownSessions, i18n.T("metric.unpriced"))
+			}
+			fmt.Println(ui.Panel(i18n.T("panel.costSummary"), body, 56))
 		},
 	}
 	return c

@@ -6,13 +6,16 @@ dashboard and machine-readable surfaces.
 
 ## Source of truth
 
-**The local `sessions.db` is the only source ingested today** — reads are
-local-only, not just by default: no report, snapshot or export is assembled
-elsewhere, and no network call supplies data. Devin CLI also writes
-`transcripts/*.json` (ATIF-v1.7 trajectories carrying `final_metrics` and
-per-step `steps`) and Devin Desktop can emit ACP event streams; **neither is
-read yet**. They are candidate future sources behind the `reader` interface, so
-every figure this version prints reflects `sessions.db` and nothing else.
+**Two local sources are ingested today: `sessions.db` (primary) and
+`transcripts/*.json` (gap-filler).** Reads are local-only, not just by default:
+no report, snapshot or export is assembled elsewhere, and no network call
+supplies data. `sessions.db` carries per-request metrics and Devin's ACU/credit
+accounting; a session that Devin has pruned from it is recovered from the ATIF
+transcript that still holds it. The database wins on a conflict — its
+granularity is finer (per request vs per step) and only it has cost accounting —
+and a transcript-derived row is labelled with its source and an unknown cost.
+Devin Desktop's ACP event streams are **not read yet**; they remain a candidate
+future source behind the `reader` interface.
 
 - Resolution is `--data-dir` > `DEVIN_DATA_DIR` > platform defaults, and an
   explicit `--data-dir` is authoritative (`internal/reader/reader.go`).
@@ -44,7 +47,7 @@ Every surface is a **projection of that one source**:
   the Devin-specific metrics other monitors miss — TTFT, tokens/sec,
   finish-reason distribution, context growth, sub-agent usage. Named competitor
   contrasts, each with a URL, live in `README.md` § *How this compares*, which
-  also states the acknowledged gaps (multi-agent breadth, transcript ingestion).
+  also states the acknowledged gaps (multi-agent breadth, ACP event ingestion).
 - **Local-only boundary**: `web` binds `127.0.0.1` and renders unsanitised local
   data (project paths, titles, session IDs) for the user's own screen, while
   `share --format html` writes the sanitised artifact that may leave the
@@ -221,7 +224,7 @@ in Go is a bug, not a shortcut.
   `block.*`; multiword keys are camelCase (`burnRate`, `modelCompare`).
 - **Lookup** falls back locale → English → the key itself, so a missing
   translation degrades to English and a missing key is visible, not blank. Both
-  catalogs define the same 254 keys.
+  catalogs define the same 351 keys.
 - **Technical terms stay English** — token, cost, ttft, sparkline are deliberately
   not translated (`internal/i18n/i18n.go`). Tone is labels and units, not
   sentences; errors name the offending value.
@@ -235,7 +238,7 @@ in Go is a bug, not a shortcut.
 | Version / targets | `-ldflags "-s -w -X main.version=<v>"` (default `dev`); linux / darwin / windows × amd64 / arm64 |
 | TUI / CLI | `bubbletea` v1.3.10 + `lipgloss` v1.1.0; `go-runewidth`; `cobra` v1.10.2; i18n catalogs `go:embed`-ed, so no locale files at runtime |
 | Release path | tag `v*` → Actions runs GoReleaser v2 (`release --clean`): draft GitHub release, `tar.gz` (zip on Windows), `checksums.txt` (`release.yml`) |
-| CI | `go vet ./...`, linux build, `--help` / `version` smoke tests, then a 6-cell cross-compile matrix (`ci.yml`) |
+| CI | `go vet ./...`, `go test ./...`, the coverage gate, linux build, `--help` / `version` smoke tests, then a 6-cell cross-compile matrix (`ci.yml`) |
 
 ## Open questions
 
@@ -351,11 +354,27 @@ since been fixed are kept with their resolution so the reasoning is not lost.
 12. **Three documented claims were false and are corrected here.** The
     source-of-truth section called `sessions.db` its sole input; 17
     `transcripts/*.json` ATIF-v1.7 files exist alongside it carrying
-    `final_metrics` and per-step `steps`, so the wording now says it is the only
-    source *ingested* and names transcripts/ACP events as not yet read. The
+    `final_metrics` and per-step `steps`, so the wording now names both ingested
+    sources and keeps ACP events as the one not yet read. The
     command table said 58 commands and omitted `errors` and `share`; the
     registry (the ordered list plus `cli.Register` calls) has 60, with cobra's
     own `help`/`completion` excluded. Percentage banding was attributed to
     `ui.PctColor`, which has no callers; the citation now names `pctColor` in
     `internal/live/live.go`, which the live dashboard actually calls, and the
     unreferenced `internal/ui` mirror is scheduled for removal.
+
+13. **Post-review consistency fixes (v0.5.2).** The review found three claims
+    that did not hold in code. (a) The ghost cost row was still real: cost
+    buckets and durations used `sessions.last_activity_at`, which background
+    maintenance rewrites; the reader now replaces it with the newest message
+    timestamp after aggregation, and the synthetic fixture is a regression test.
+    (b) The transcript source was half-wired: it filled session totals but no
+    `Messages`, so message-based reports skipped those sessions while `cost`
+    counted them; each agent step now becomes an assistant message, and
+    `source` travels in JSON/export. (c) An unpriced model printed as `free`
+    because the zero value of the price table was indistinguishable from a free
+    model; `Pricing.Priced()` and `report.SessionCostInfo` now keep unknown
+    distinct, and every money surface renders `n/a` for it. CI gained `go test`
+    and a coverage floor. Remaining, deliberately unchanged: the ACU/credit sum
+    (no paid sample to decide precedence), the schema-17 ceiling, and the
+    unused `ToolCallStates` reader.

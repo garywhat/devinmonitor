@@ -552,10 +552,16 @@ DevinMonitor 从 Devin CLI 的数据目录读取 `sessions.db`：
 
 ### 今天读取什么、不读取什么
 
-本工具的数字**只**来自 `sessions.db`。Devin CLI 还会写出
-`transcripts/*.json`（ATIF-v1.7 轨迹，携带 `final_metrics` 与逐步 `steps`），
-Devin Desktop 还可能产生 ACP 事件流。这两者目前**都尚未摄入**：它们是候选的
-未来数据源，而不是当前数据源，因此这里展示的数字只反映 `sessions.db`。
+本地有两个数据源被读取。`sessions.db` 是主源：逐请求指标、延迟、结束原因
+以及 Devin 自己的 ACU/credit 记账都在这里。`transcripts/*.json`
+（ATIF-v1.7 轨迹，携带 `final_metrics` 与逐步 `steps`）用于补全：Devin 会修剪
+`sessions.db` 但保留 transcript，因此数据库里已不存在的会话会从对应
+transcript 恢复。两者冲突时以数据库为准——它的粒度（逐请求）比 transcript
+（逐 step）更细，而且 transcript 没有成本记账；这类行会标记为
+`transcript`，成本显示为未知，绝不会显示成 `free`。
+
+Devin Desktop 还可能产生 ACP 事件流，目前**尚未读取**，仍属于候选数据源。
+因此一个数字反映的是本地数据库，加上 transcript 仍保留的那部分历史。
 
 ### Schema 适配
 
@@ -727,9 +733,9 @@ DevinMonitor 是面向 Devin 的专用仪器，而不是覆盖多 Agent 的宽�
 
 - **多 Agent 广度。** ccusage（18 个来源）、tokscale（50+）与 codeburn
   （40 个工具）覆盖众多 CLI；DevinMonitor 只读 Devin。
-- **Transcript 摄入。** codeburn 以 Devin 的 ATIF transcript
-  （`~/.local/share/devin/cli/transcripts/*.json`）作为用量主源。我们今天
-  只读 `sessions.db`，尚未摄入 transcript 或 ACP 事件。
+- **ACP 事件摄入。** codeburn 会读 Devin 的 ATIF transcript 与 Devin
+  Desktop 的 ACP 事件流。我们只用 transcript 补全已被 `sessions.db`
+  修剪的会话，尚未读取 ACP 事件流。
 - **桌面与菜单栏界面。** codeburn 提供桌面、菜单栏与浏览器界面；
   DevinMonitor 是 CLI/TUI 加机器可读接口。
 - **服务端配额真相。** Claude-Code-Usage-Monitor 能读取 provider 自己的
