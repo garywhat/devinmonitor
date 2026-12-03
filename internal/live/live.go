@@ -8,6 +8,7 @@ package live
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -93,7 +94,7 @@ func poll(r reader.Reader) tea.Cmd {
 
 // Run starts the live dashboard.
 // intervalMs is the polling interval in milliseconds (default 500).
-func Run(dataDir string, intervalMs int) error {
+func Run(dataDir string, intervalMs int, fullHistory bool) error {
 	r, err := reader.Open(dataDir)
 	if err != nil {
 		return err
@@ -102,7 +103,7 @@ func Run(dataDir string, intervalMs int) error {
 	// Use the incremental LiveReader so frequent polls don't re-load the full
 	// message history of every session on each tick (see reader/live.go).
 	m := model_{
-		reader:   reader.NewLiveReader(r),
+		reader:   reader.NewLiveReader(r, livePreload(fullHistory)),
 		interval: intervalDur(intervalMs),
 		loading:  true,
 	}
@@ -419,8 +420,9 @@ func (m model_) viewMini() string {
 	// Recent request
 	reqs := m.recentRequests(s, 2)
 	for _, r := range reqs {
-		lines = append(lines, fmt.Sprintf("#%d %s %.1fs %.0ftok/s",
-			r.idx, i18n.T("dash.stream.ttft"), r.ttftSec, r.tokPerSec))
+		lines = append(lines, fmt.Sprintf("#%d %s %.1fs %s %.0ftok/s",
+			r.idx, i18n.T("dash.stream.ttft"), r.ttftSec,
+			i18n.T("dash.stream.rate"), r.tokPerSec))
 	}
 	// sparkline
 	if sl := m.ttftSparkline(s, m.width-10); sl != "" {
@@ -497,6 +499,39 @@ func labelValue(label, value string, labelW int) string {
 	return labelStyle.Render(padded) + value
 }
 
+// requestDedupeKey mirrors the reader's aggregation key. Devin writes the
+// same assistant request as multiple message nodes (streaming plus final), so
+// UI statistics must use the same identity as token aggregation.
+func requestDedupeKey(msg model.Message) string {
+	key := msg.MessageID
+	if key == "" {
+		key = msg.RequestID
+	}
+	if key == "" {
+		key = "node:" + strconv.Itoa(msg.NodeID)
+	}
+	return key
+}
+
+// uniqueAssistantMetricMessages returns assistant messages with metrics, once
+// per logical request and in original chronological order.
+func uniqueAssistantMetricMessages(messages []model.Message) []model.Message {
+	seen := map[string]bool{}
+	out := make([]model.Message, 0, len(messages))
+	for _, msg := range messages {
+		if msg.Role != "assistant" || msg.Metrics == nil {
+			continue
+		}
+		key := requestDedupeKey(msg)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, msg)
+	}
+	return out
+}
+
 // rollingOutputRate computes aggregate output rate over a rolling time window.
 // Devin issues concurrent requests, so a single request's tokens_per_sec
 // understates true throughput. We sum the output_tokens of all unique
@@ -508,22 +543,11 @@ func rollingOutputRate(s *model.Session, window time.Duration) float64 {
 		endTime time.Time
 		outTok  int64
 	}
-	seen := map[string]bool{}
 	var events []evt
-	for _, msg := range s.Messages {
-		if msg.Role != "assistant" || msg.Metrics == nil {
-			continue
-		}
+	for _, msg := range uniqueAssistantMetricMessages(s.Messages) {
 		m := msg.Metrics
 		if m.TotalTimeMs <= 0 || m.OutputTokens <= 0 || m.TokensPerSec <= 0 {
 			continue
-		}
-		// Deduplicate by request_id — Devin stores each request twice.
-		if msg.RequestID != "" {
-			if seen[msg.RequestID] {
-				continue
-			}
-			seen[msg.RequestID] = true
 		}
 		end := msg.CreatedAt.Add(time.Duration(m.TotalTimeMs * float64(time.Millisecond)))
 		events = append(events, evt{end, m.OutputTokens})
@@ -726,10 +750,7 @@ func (m model_) renderStatus(s *model.Session, w int) string {
 	if s.AssistantCount > 0 {
 		avgReqDur = dur / time.Duration(s.AssistantCount)
 	}
-	for _, msg := range s.Messages {
-		if msg.Role != "assistant" || msg.Metrics == nil {
-			continue
-		}
+	for _, msg := range uniqueAssistantMetricMessages(s.Messages) {
 		if msg.Metrics.TTFTMs > 0 {
 			ttfts = append(ttfts, msg.Metrics.TTFTMs)
 		}
@@ -772,11 +793,17 @@ type reqInfo struct {
 
 func (m model_) recentRequests(s *model.Session, n int) []reqInfo {
 	var out []reqInfo
+	seen := map[string]bool{}
 	for i := len(s.Messages) - 1; i >= 0 && len(out) < n; i-- {
 		msg := s.Messages[i]
 		if msg.Role != "assistant" || msg.Metrics == nil {
 			continue
 		}
+		key := requestDedupeKey(msg)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
 		out = append(out, reqInfo{
 			idx:       i,
 			ttftSec:   msg.Metrics.TTFTMs / 1000,
@@ -810,7 +837,7 @@ func (m model_) renderStream(s *model.Session, w int) string {
 		if reason == "length" {
 			finishStyle = warnStyle
 		}
-		lines = append(lines, fmt.Sprintf("#%-4d %s %.1fs %s %.0f %s %.1fs %s",
+		lines = append(lines, fmt.Sprintf("#%-4d %s %.1fs %s %.0f tok/s %s %.1fs %s",
 			r.idx,
 			labelStyle.Render(i18n.T("dash.stream.ttft")),
 			r.ttftSec,
@@ -884,7 +911,7 @@ func (m model_) renderStreamLimited(s *model.Session, w, maxLines int) string {
 		if reason == "length" {
 			finishStyle = warnStyle
 		}
-		lines = append(lines, fmt.Sprintf("#%-4d %s %.1fs %s %.0f %s %.1fs %s",
+		lines = append(lines, fmt.Sprintf("#%-4d %s %.1fs %s %.0f tok/s %s %.1fs %s",
 			r.idx,
 			labelStyle.Render(i18n.T("dash.stream.ttft")),
 			r.ttftSec,
@@ -1037,10 +1064,7 @@ func (m model_) renderLatency(s *model.Session, w int) string {
 	}
 	var ttfts, totals, tps []float64
 	finishCounts := map[string]int{}
-	for _, msg := range s.Messages {
-		if msg.Role != "assistant" || msg.Metrics == nil {
-			continue
-		}
+	for _, msg := range uniqueAssistantMetricMessages(s.Messages) {
 		if msg.Metrics.TTFTMs > 0 {
 			ttfts = append(ttfts, msg.Metrics.TTFTMs)
 		}
@@ -1222,8 +1246,8 @@ func (m model_) toolSummary(s *model.Session, n int) string {
 
 func (m model_) ttftSparkline(s *model.Session, w int) string {
 	var pts []float64
-	for _, msg := range s.Messages {
-		if msg.Role == "assistant" && msg.Metrics != nil && msg.Metrics.TTFTMs > 0 {
+	for _, msg := range uniqueAssistantMetricMessages(s.Messages) {
+		if msg.Metrics.TTFTMs > 0 {
 			pts = append(pts, msg.Metrics.TTFTMs)
 		}
 	}
@@ -1235,8 +1259,8 @@ func (m model_) ttftSparkline(s *model.Session, w int) string {
 
 func (m model_) ttftP50(s *model.Session) float64 {
 	var pts []float64
-	for _, msg := range s.Messages {
-		if msg.Role == "assistant" && msg.Metrics != nil && msg.Metrics.TTFTMs > 0 {
+	for _, msg := range uniqueAssistantMetricMessages(s.Messages) {
+		if msg.Metrics.TTFTMs > 0 {
 			pts = append(pts, msg.Metrics.TTFTMs)
 		}
 	}
@@ -1245,8 +1269,8 @@ func (m model_) ttftP50(s *model.Session) float64 {
 
 func (m model_) ttftP95(s *model.Session) float64 {
 	var pts []float64
-	for _, msg := range s.Messages {
-		if msg.Role == "assistant" && msg.Metrics != nil && msg.Metrics.TTFTMs > 0 {
+	for _, msg := range uniqueAssistantMetricMessages(s.Messages) {
+		if msg.Metrics.TTFTMs > 0 {
 			pts = append(pts, msg.Metrics.TTFTMs)
 		}
 	}

@@ -7,16 +7,18 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/garywhat/devinmonitor/internal/model"
+	"github.com/garywhat/devinmonitor/internal/reader"
 )
 
 // RunOptions controls the live-ext run mode.
 type RunOptions struct {
-	Demo   bool   // use synthetic demo data
-	Once   bool   // render one frame and exit (non-interactive)
-	Light  bool   // minimal rendering for slow terminals
-	Theme  string // override theme
-	Width  int    // override width (for --once)
-	Height int    // override height (for --once)
+	Demo        bool   // use synthetic demo data
+	Once        bool   // render one frame and exit (non-interactive)
+	Light       bool   // minimal rendering for slow terminals
+	Theme       string // override theme
+	Width       int    // override width (for --once)
+	Height      int    // override height (for --once)
+	FullHistory bool   // decode all historical sessions on startup
 }
 
 // RunLiveExt starts the extended live TUI with the given options.
@@ -39,11 +41,18 @@ func RunLiveExt(dataDir string, intervalMs int, opts RunOptions) error {
 		return runOnce(dataDir, opts)
 	}
 	if opts.Light {
-		return runLight(dataDir, intervalMs)
+		return runLight(dataDir, intervalMs, opts.FullHistory)
 	}
 
 	// Full extended live mode.
-	return runExtLive(dataDir, intervalMs)
+	return runExtLive(dataDir, intervalMs, opts.FullHistory)
+}
+
+func livePreload(fullHistory bool) int {
+	if fullHistory {
+		return reader.LiveFullHistory
+	}
+	return reader.DefaultLivePreloadSessions
 }
 
 // runDemo runs the TUI with synthetic demo data.
@@ -79,7 +88,7 @@ func runOnce(dataDir string, opts RunOptions) error {
 		return err
 	}
 	defer r.Close()
-	ss, err := r.Sessions()
+	ss, err := reader.NewLiveReader(r, livePreload(opts.FullHistory)).Sessions()
 	if err != nil {
 		return err
 	}
@@ -100,26 +109,26 @@ func runOnce(dataDir string, opts RunOptions) error {
 }
 
 // runLight runs the extended live TUI in light mode (minimal rendering).
-func runLight(dataDir string, intervalMs int) error {
+func runLight(dataDir string, intervalMs int, fullHistory bool) error {
 	r, err := openReaderForExt(dataDir)
 	if err != nil {
 		return err
 	}
 	defer r.Close()
-	m := newExtModel(r, intervalMs, true)
+	m := newExtModel(r, intervalMs, true, livePreload(fullHistory))
 	p := tea.NewProgram(m, tea.WithAltScreen())
 	_, err = p.Run()
 	return err
 }
 
 // runExtLive runs the full extended live TUI.
-func runExtLive(dataDir string, intervalMs int) error {
+func runExtLive(dataDir string, intervalMs int, fullHistory bool) error {
 	r, err := openReaderForExt(dataDir)
 	if err != nil {
 		return err
 	}
 	defer r.Close()
-	m := newExtModel(r, intervalMs, false)
+	m := newExtModel(r, intervalMs, false, livePreload(fullHistory))
 	p := tea.NewProgram(m, tea.WithAltScreen())
 	_, err = p.Run()
 	return err
