@@ -618,6 +618,10 @@ SQL/JSON parsing behind a version-detected adapter. When Devin CLI
 changes its schema, only a new adapter (e.g. `v2.go`) is needed —
 reports and UI are unaffected.
 
+This build is validated through refinery schema version 21. Versions 18–21
+are additive for every column the adapter reads, and a later version fails
+closed unless `DEVINMONITOR_ALLOW_UNKNOWN_SCHEMA=1` is set deliberately.
+
 ## Cost calculation
 
 | Layer | Source | When used |

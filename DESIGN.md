@@ -304,7 +304,11 @@ since been fixed are kept with their resolution so the reasoning is not lost.
    moved to 17 rather than the guard being relaxed.
    Detection is exact but a compatible bump still needs a release; the
    `DEVINMONITOR_ALLOW_UNKNOWN_SCHEMA` escape hatch is what covers the gap, and
-   `subagent_heads` is not read yet.
+   `subagent_heads` is not read yet. Versions 18–21 were later checked against
+   a real schema-21 database and are additive for every column this adapter
+   reads (`tool_call_state.source_node_ids`, the message-search FTS objects,
+   `live_row_times` and `session_window_tools`), so the validated ceiling is
+   now 21.
 
 7. **Remote pricing is implemented, as a write-through cache only.**
    `pricing fetch` (plus an opt-in `pricingAutoFetch`) downloads a public model
