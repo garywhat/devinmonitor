@@ -570,6 +570,10 @@ Devin CLI 的 SQLite schema 是内部实现细节，可能随版本变化。
 之后。当 Devin CLI 变更 schema 时，只需新增一个适配器
 （如 `v2.go`）——报表和 UI 不受影响。
 
+此构建已验证到 refinery schema v21。v18–v21 对该适配器读取的所有列
+都是增量变化；更高版本会明确拒绝读取，除非你有意设置
+`DEVINMONITOR_ALLOW_UNKNOWN_SCHEMA=1`。
+
 ## 成本计算
 
 | 层级 | 来源 | 使用条件 |
