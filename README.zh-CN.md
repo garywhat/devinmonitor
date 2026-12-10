@@ -28,15 +28,24 @@ DevinMonitor 读取 Devin CLI 的本地会话数据库，提供实时监控、
   平均 / 峰值 / 剩余 token 数，缓存写指示。
 - **Status** — 会话成本、请求数（含子代理数）、时长、平均请求
   耗时、TTFT / 总时 p50、工具调用总数。
-- **Request stream** — 最近请求的滚动列表，含 TTFT、tok/s、
-  耗时和 finish reason，以及带 p50/p95 的 TTFT 趋势线。
+- **Request stream** — 最近逻辑请求的滚动列表，含 TTFT、瞬时解码
+  tok/s、耗时和 finish reason，以及带 p50/p95 的 TTFT 趋势线。同一请求
+  的重复 message node 只显示一次。
 - **Context growth** — 全会话上下文大小历史，含缓存命中率。
-- **Latency** — TTFT / 总时 / tok/s 百分位和 finish-reason 分布条。
+- **Latency** — TTFT / 总时 / 瞬时解码 tok/s 百分位和 finish-reason
+  分布条。
 - **Tools** — 各工具调用次数及横向条形图，包含 `run_subagent`
   和 `read_subagent` 调用。
 
-轮询是增量的：首次加载后只重新读取消息数发生变化的会话，因此即使
-在拥有数万条消息的数据库上，短间隔刷新依然轻量。
+启动加载是有界的：第一次轮询只解码最新的数据库会话，让面板能立即
+渲染；后续后台轮询再把工作集扩展到最近活跃的 10 个数据库会话。默认
+live 视图不会解码更旧的数据库会话和 transcript 恢复的历史；需要旧行为
+时可使用 `--full-history`。在该工作集内轮询仍是增量的：只有消息数发生
+变化的会话会重新读取，因此短间隔刷新依然轻量。
+
+Token 面板中的 `60秒速率` 是滚动聚合吞吐；请求行中的 `解码` 是单请求
+瞬时 tok/s。输出集中在极短批次到达时后者可能出现尖峰，二者故意分开
+标注。
 
 **`--interval`** 以**毫秒**设置刷新间隔（默认 `500`，最小 `100`）。
 未显式传入该参数时使用配置项 `refreshInterval`；显式传入的 flag
@@ -254,7 +263,7 @@ Cost & Budget 组是缺口所在：除 `blocks` 外，`cost`、`budget`、`burn-
 
 | 命令 | 用途 | 关键 flag | `--json` |
 |---|---|---|---|
-| `live` | 实时 bubbletea 面板；`--demo` 用合成数据运行，`--once` 只打印一帧 | `--interval`（毫秒，默认 500）、`--light`、`--theme`、`--once`、`--demo` | — |
+| `live` | 实时 bubbletea 面板；`--demo` 用合成数据运行，`--once` 只打印一帧 | `--interval`（毫秒，默认 500）、`--light`、`--theme`、`--once`、`--demo`、`--full-history` | — |
 | `theme` | 列出、切换或查看内置 TUI 配色（`list`、`set <name>`、`show`） | — | — |
 | `replay` | 按时间顺序逐条回放某个会话的消息（`replay <session-id>`） | `--data-dir` | — |
 | `timeline` | 某个会话事件的彩色可视化时间线（`timeline <session-id>`） | `--data-dir` | — |

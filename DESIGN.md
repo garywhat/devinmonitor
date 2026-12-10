@@ -39,6 +39,29 @@ Every surface is a **projection of that one source**:
 | Sanitised share artifact | aggregate-only JSON or self-contained zero-JS HTML plus the redaction manifest | `internal/share` |
 | State file | `<config dir>/state/latest.json` | `internal/state/state.go` |
 
+## Live working set
+
+Live mode deliberately uses a different completeness contract from historical
+reports. Report commands still project all database and transcript history.
+The interactive dashboard is for current work, so `reader.LiveReader` decodes
+only the newest session on the first poll and then expands a cached working set
+to the ten most recently active database sessions (`DefaultLivePreloadSessions`).
+Session metadata and the `(count, max node_id)` fingerprints are cheap
+index-backed queries; the expensive JSON message decode is limited to sessions
+inside that working set whose fingerprint changed. This keeps startup bounded
+on installations whose `sessions.db` has grown to gigabytes.
+
+`live --full-history` selects `LiveFullHistory` and preserves the original
+contract, including transcript-recovered sessions. It is an explicit escape
+hatch for audit-like interactive inspection, not the default monitoring path.
+
+The dashboard also keeps two rate meanings separate: `60s rate` is rolling
+aggregate output throughput across recently completed requests, while a request
+row's `decode` value is the instantaneous per-request measurement Devin wrote
+for that completion. Request rows and latency statistics use the same
+message/request/node deduplication key as token aggregation because Devin stores
+streaming and final copies of one logical request as multiple message nodes.
+
 ## Brand
 
 - **Name**: DevinMonitor; tagline *"Token & cost monitor for Devin CLI"*

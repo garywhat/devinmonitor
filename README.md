@@ -32,18 +32,28 @@ view of the current session:
   average / peak / remaining tokens, cache-write indicator.
 - **Status** — session cost, request count (with sub-agent count),
   duration, average request time, TTFT / total p50, total tool calls.
-- **Request stream** — scrolling list of recent requests with TTFT,
-  tok/s, elapsed, and finish reason, plus a TTFT sparkline with p50/p95.
+- **Request stream** — scrolling list of recent logical requests with TTFT,
+  instantaneous decode tok/s, elapsed, and finish reason, plus a TTFT
+  sparkline with p50/p95. Duplicate message nodes for the same request are
+  shown once.
 - **Context growth** — full-session context size history with cache-hit
   ratio.
-- **Latency** — TTFT / total / tok/s percentiles and finish-reason
-  distribution bar.
+- **Latency** — TTFT / total / instantaneous decode tok/s percentiles and
+  finish-reason distribution bar.
 - **Tools** — per-tool call counts with horizontal bars, including
   `run_subagent` and `read_subagent` calls.
 
-Polling is incremental: after the first load only sessions whose message
-count changed are re-read, so a short interval stays cheap even on a
-database with tens of thousands of messages.
+Startup is bounded: the first poll decodes only the newest database session
+so the dashboard can render immediately, then the background polls warm a
+working set of the ten most recently active database sessions. Older database
+sessions and transcript-recovered history are not decoded in the default live
+view; `--full-history` restores the legacy all-history behavior when it is
+needed. Within that working set polling is incremental: only sessions whose
+message count changed are re-read, so a short interval stays cheap.
+
+The token panel's `60s rate` is rolling aggregate throughput. It is
+intentionally distinct from a request row's instantaneous `decode` tok/s,
+which can spike when output arrives in one short batch.
 
 **`--interval`** sets the refresh interval in **milliseconds** (default
 `500`, minimum `100`). When the flag is omitted the `refreshInterval`
@@ -282,7 +292,7 @@ output. Scripts should read those figures from `snapshot --json` instead.
 
 | Command | What it does | Key flags | `--json` |
 |---|---|---|---|
-| `live` | Real-time bubbletea dashboard; `--demo` runs on synthetic data, `--once` prints a single frame | `--interval` (ms, default 500), `--light`, `--theme`, `--once`, `--demo` | — |
+| `live` | Real-time bubbletea dashboard; `--demo` runs on synthetic data, `--once` prints a single frame | `--interval` (ms, default 500), `--light`, `--theme`, `--once`, `--demo`, `--full-history` | — |
 | `theme` | List, switch or show the built-in TUI palettes (`list`, `set <name>`, `show`) | — | — |
 | `replay` | Step through one session's messages in chronological order (`replay <session-id>`) | `--data-dir` | — |
 | `timeline` | Colour-coded visual timeline of one session's events (`timeline <session-id>`) | `--data-dir` | — |
