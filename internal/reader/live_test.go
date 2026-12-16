@@ -206,6 +206,23 @@ func TestLiveReaderRanksWorkingSetByMessageActivity(t *testing.T) {
 	}
 }
 
+func TestLiveFingerprintActivityUsesCanonicalUTC(t *testing.T) {
+	offset, ok := parseRFC3339("2026-01-01T08:00:00+08:00")
+	if !ok {
+		t.Fatal("failed to parse offset fixture timestamp")
+	}
+	utc, ok := parseRFC3339("2026-01-01T00:00:00Z")
+	if !ok {
+		t.Fatal("failed to parse UTC fixture timestamp")
+	}
+
+	a := sessionFingerprint{count: 1, maxNode: 1, activityAt: canonicalActivityTime(offset)}
+	b := sessionFingerprint{count: 1, maxNode: 1, activityAt: canonicalActivityTime(utc)}
+	if a != b {
+		t.Fatalf("fingerprints for the same instant differ: %+v vs %+v", a, b)
+	}
+}
+
 func TestLiveReaderFullHistoryLoadsAllSessions(t *testing.T) {
 	dir, db := openLiveFixture(t, 6, 1)
 	defer db.Close()

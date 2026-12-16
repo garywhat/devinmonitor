@@ -41,6 +41,13 @@ type sessionFingerprint struct {
 	activityAt time.Time
 }
 
+// canonicalActivityTime makes fingerprints safe for struct equality: time.Time
+// values for the same instant otherwise compare unequal when their locations or
+// monotonic readings differ.
+func canonicalActivityTime(t time.Time) time.Time {
+	return t.Round(0).UTC()
+}
+
 const (
 	// DefaultLivePreloadSessions keeps startup proportional to the sessions a
 	// user can actually watch, rather than to every message ever written.
@@ -103,9 +110,9 @@ func (lr *LiveReader) fingerprintAll() (map[string]sessionFingerprint, error) {
 			return nil, err
 		}
 		if t, ok := parseRFC3339(metadataCreated); ok {
-			fp.activityAt = t
+			fp.activityAt = canonicalActivityTime(t)
 		} else {
-			fp.activityAt = tsToTime(columnCreated)
+			fp.activityAt = canonicalActivityTime(tsToTime(columnCreated))
 		}
 		out[sid] = fp
 	}
