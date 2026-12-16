@@ -30,10 +30,17 @@ import (
 // column we read intact — so the ceiling moved to 17 rather than the guard being
 // relaxed.
 //
+// v18-v21 were checked the same way against a real Devin CLI 3000.16.11
+// database: v18 adds `tool_call_state.source_node_ids`, v19 adds the
+// `message_search` FTS tables and triggers, v20 adds `live_row_times`, and v21
+// adds `session_window_tools`. None of them removes or renames the
+// `sessions`, `message_nodes`, `subagent_heads` or `tool_call_state` columns
+// this adapter reads, so the v1 adapter remains valid through v21.
+//
 // A bump that is in fact compatible can still be forced through with
 // DEVINMONITOR_ALLOW_UNKNOWN_SCHEMA=1, which is far easier to explain to a user
 // than silently wrong data.
-const MaxSupportedSchema = 17
+const MaxSupportedSchema = 21
 
 // allowUnknownSchema reports whether the escape hatch is set.
 func allowUnknownSchema() bool {
