@@ -1085,7 +1085,7 @@ func (m model_) renderLatency(s *model.Session, w int) string {
 		fmt.Sprintf("%s p50=%.1fs p95=%.1fs",
 			labelStyle.Render(i18n.T("dash.latency.total")),
 			model.Percentile(totals, 50)/1000, model.Percentile(totals, 95)/1000),
-		fmt.Sprintf("%s p50=%.0f",
+		fmt.Sprintf("%s p50=%.0f tok/s",
 			labelStyle.Render(i18n.T("dash.latency.toks")),
 			model.Percentile(tps, 50)),
 	}

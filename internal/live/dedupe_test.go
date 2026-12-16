@@ -78,3 +78,15 @@ func TestStreamAndRollingRateLabelsAreDistinct(t *testing.T) {
 		t.Errorf("token panel conflates rolling throughput with per-request decode rate:\n%s", tokens)
 	}
 }
+
+func TestLatencyPanelIncludesDecodeRateUnit(t *testing.T) {
+	base := time.Now().Add(-2 * time.Second)
+	s := &model.Session{Messages: []model.Message{
+		metricCopy(1, "m1", "r1", base, 1000, 1000, 42),
+	}}
+
+	latency := stripANSI(model_{}.renderLatency(s, 100))
+	if !strings.Contains(latency, "decode p50=42 tok/s") {
+		t.Errorf("latency panel does not include the tok/s unit for decode rate:\n%s", latency)
+	}
+}
