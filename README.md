@@ -45,11 +45,13 @@ view of the current session:
 
 Startup is bounded: the first poll decodes only the newest database session
 so the dashboard can render immediately, then the background polls warm a
-working set of the ten most recently active database sessions. Older database
-sessions and transcript-recovered history are not decoded in the default live
-view; `--full-history` restores the legacy all-history behavior when it is
-needed. Within that working set polling is incremental: only sessions whose
-message count changed are re-read, so a short interval stays cheap.
+working set of the ten most recently active database sessions. "Recently
+active" is ordered by message timestamps rather than the maintenance-controlled
+`sessions.last_activity_at` column. Older database sessions and
+transcript-recovered history are not decoded in the default live view;
+`--full-history` restores the legacy all-history behavior when it is needed.
+Within that working set polling is incremental: only sessions whose message
+count changed are re-read, so a short interval stays cheap.
 
 The token panel's `60s rate` is rolling aggregate throughput. It is
 intentionally distinct from a request row's instantaneous `decode` tok/s,

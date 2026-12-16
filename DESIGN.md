@@ -47,9 +47,13 @@ The interactive dashboard is for current work, so `reader.LiveReader` decodes
 only the newest session on the first poll and then expands a cached working set
 to the ten most recently active database sessions (`DefaultLivePreloadSessions`).
 Session metadata and the `(count, max node_id)` fingerprints are cheap
-index-backed queries; the expensive JSON message decode is limited to sessions
-inside that working set whose fingerprint changed. This keeps startup bounded
-on installations whose `sessions.db` has grown to gigabytes.
+index-backed queries. The same aggregate probes only the newest node per
+session for its message-level timestamp and ranks candidates by that value:
+`sessions.last_activity_at` is not trustworthy because Devin's maintenance can
+batch-rewrite it on old rows. Sessions with no message rows fall back to their
+creation time. The expensive JSON message decode is limited to sessions inside
+that working set whose fingerprint changed. This keeps startup bounded on
+installations whose `sessions.db` has grown to gigabytes.
 
 `live --full-history` selects `LiveFullHistory` and preserves the original
 contract, including transcript-recovered sessions. It is an explicit escape

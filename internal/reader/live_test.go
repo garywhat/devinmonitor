@@ -160,6 +160,52 @@ func TestLiveReaderIncludesNewRecentSessionAndReloadsChanges(t *testing.T) {
 	}
 }
 
+func TestLiveReaderRanksWorkingSetByMessageActivity(t *testing.T) {
+	dir, db := openLiveFixture(t, 4, 1)
+	defer db.Close()
+
+	// Devin's maintenance can batch-rewrite sessions.last_activity_at on old
+	// rows. If the live reader trusts that column, both stale sessions sort
+	// ahead of the session that is actually newest.
+	staleBatch := int64(1700000000 + 3600)
+	if _, err := db.Exec(`UPDATE sessions SET last_activity_at = ? WHERE id IN ('s000','s001')`, staleBatch); err != nil {
+		t.Fatalf("batch-touch old sessions: %v", err)
+	}
+	// An old session with no message rows must not win either: its
+	// last_activity_at is the same maintenance-controlled value.
+	if _, err := db.Exec(`INSERT INTO sessions
+		(id, working_directory, backend_type, model, agent_mode, created_at,
+		 last_activity_at, title, hidden, metadata)
+		VALUES (?,?,?,?,?,?,?,?,?,?)`,
+		"empty-stale", "/tmp/p", "devin", "swe-1-7", "normal",
+		int64(1700000000-3600), int64(1700000000+7200), "empty-stale", 0, `{}`); err != nil {
+		t.Fatalf("insert stale empty session: %v", err)
+	}
+
+	r, err := Open(dir)
+	if err != nil {
+		t.Fatalf("open reader: %v", err)
+	}
+	defer r.Close()
+
+	live := NewLiveReader(r, 2)
+	ss, err := live.Sessions()
+	if err != nil {
+		t.Fatalf("first Sessions: %v", err)
+	}
+	if len(ss) != 1 || ss[0].ID != "s003" {
+		t.Fatalf("first poll IDs = %+v, want the message-newest session [s003]", sessionIDs(ss))
+	}
+
+	ss, err = live.Sessions()
+	if err != nil {
+		t.Fatalf("second Sessions: %v", err)
+	}
+	if len(ss) != 2 || ss[0].ID != "s003" || ss[1].ID != "s002" {
+		t.Fatalf("working set IDs = %+v, want [s003 s002] without batch-touched stale sessions", sessionIDs(ss))
+	}
+}
+
 func TestLiveReaderFullHistoryLoadsAllSessions(t *testing.T) {
 	dir, db := openLiveFixture(t, 6, 1)
 	defer db.Close()

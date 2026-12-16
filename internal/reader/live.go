@@ -3,6 +3,7 @@ package reader
 import (
 	"sort"
 	"sync"
+	"time"
 
 	"github.com/garywhat/devinmonitor/internal/model"
 )
@@ -16,7 +17,10 @@ import (
 // default working set to recent database sessions and uses a cheap per-session
 // fingerprint (message count + max node_id): on each poll it re-fingerprints
 // all sessions (~ms) and only re-loads messages for working-set sessions whose
-// fingerprint changed. When nothing changes, a poll is effectively free.
+// fingerprint changed. The same covering-index aggregate also probes each
+// session's newest node for a message-level activity timestamp, because
+// sessions.last_activity_at can be batch-rewritten by Devin's maintenance.
+// When nothing changes, a poll is effectively free.
 type LiveReader struct {
 	inner Reader
 
@@ -32,8 +36,9 @@ type LiveReader struct {
 }
 
 type sessionFingerprint struct {
-	count   int
-	maxNode int
+	count      int
+	maxNode    int
+	activityAt time.Time
 }
 
 const (
@@ -72,8 +77,18 @@ func (lr *LiveReader) fingerprintAll() (map[string]sessionFingerprint, error) {
 		// Schema unknown to us; signal "reload everything" by returning empty.
 		return nil, nil
 	}
-	rows, err := v.db.Query(
-		`SELECT session_id, COUNT(*), MAX(node_id) FROM message_nodes GROUP BY session_id`)
+	rows, err := v.db.Query(`
+		SELECT g.session_id, g.node_count, g.max_node,
+		       latest.created_at,
+		       COALESCE(CASE WHEN json_valid(latest.chat_message)
+		                     THEN CAST(json_extract(latest.chat_message, '$.metadata.created_at') AS TEXT)
+		                     ELSE '' END, '')
+		FROM (
+			SELECT session_id, COUNT(*) AS node_count, MAX(node_id) AS max_node
+			FROM message_nodes GROUP BY session_id
+		) g
+		JOIN message_nodes latest
+		  ON latest.session_id = g.session_id AND latest.node_id = g.max_node`)
 	if err != nil {
 		return nil, err
 	}
@@ -82,8 +97,15 @@ func (lr *LiveReader) fingerprintAll() (map[string]sessionFingerprint, error) {
 	for rows.Next() {
 		var sid string
 		var fp sessionFingerprint
-		if err := rows.Scan(&sid, &fp.count, &fp.maxNode); err != nil {
+		var columnCreated int64
+		var metadataCreated string
+		if err := rows.Scan(&sid, &fp.count, &fp.maxNode, &columnCreated, &metadataCreated); err != nil {
 			return nil, err
+		}
+		if t, ok := parseRFC3339(metadataCreated); ok {
+			fp.activityAt = t
+		} else {
+			fp.activityAt = tsToTime(columnCreated)
 		}
 		out[sid] = fp
 	}
@@ -100,6 +122,13 @@ func (lr *LiveReader) Sessions() ([]model.Session, error) {
 		return lr.sessionsFull()
 	}
 	return lr.sessionsRecent(v)
+}
+
+func liveSelectionActivity(meta model.Session, fps map[string]sessionFingerprint) time.Time {
+	if fp, ok := fps[meta.ID]; ok && !fp.activityAt.IsZero() {
+		return fp.activityAt
+	}
+	return meta.CreatedAt
 }
 
 // sessionsRecent maintains a bounded working set of recent database sessions.
@@ -125,6 +154,15 @@ func (lr *LiveReader) sessionsRecent(v *v1Reader) ([]model.Session, error) {
 	if !lr.loaded && limit > 1 {
 		limit = 1
 	}
+	// Rank candidates by the newest message's own timestamp, not by
+	// sessions.last_activity_at: Devin's maintenance occasionally rewrites the
+	// column on many old sessions in one batch. The probe above reads only the
+	// newest node per session, so this does not reintroduce a history decode.
+	// Sessions without message rows fall back to creation time; their
+	// last_activity_at is the maintenance-controlled value being avoided here.
+	sort.SliceStable(metas, func(i, j int) bool {
+		return liveSelectionActivity(metas[i], fps).After(liveSelectionActivity(metas[j], fps))
+	})
 	if len(metas) > limit {
 		metas = metas[:limit]
 	}
