@@ -206,11 +206,10 @@ func (lr *LiveReader) sessionsRecent(v *v1Reader) ([]model.Session, error) {
 		nextFingerprints[id] = fp
 	}
 
-	// Message-derived LastActivityAt is more accurate than the sessions table
-	// on databases where maintenance updates rows in batches.
-	sort.SliceStable(out, func(i, j int) bool {
-		return out[i].LastActivityAt.After(out[j].LastActivityAt)
-	})
+	// Keep metas' liveSelectionActivity order: v1Reader.Session populates
+	// LastActivityAt directly from sessions.last_activity_at, so re-sorting by
+	// it here would let maintenance-rewritten rows jump ahead inside the
+	// working set.
 	lr.sessions = out
 	lr.fingerprints = nextFingerprints
 	lr.loaded = true

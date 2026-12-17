@@ -165,10 +165,11 @@ func TestLiveReaderRanksWorkingSetByMessageActivity(t *testing.T) {
 	defer db.Close()
 
 	// Devin's maintenance can batch-rewrite sessions.last_activity_at on old
-	// rows. If the live reader trusts that column, both stale sessions sort
-	// ahead of the session that is actually newest.
+	// rows. Include s002 (which belongs in the top-2 working set) as well as
+	// older sessions outside it: neither selection nor the returned ordering
+	// may let stale last_activity_at values jump ahead of s003.
 	staleBatch := int64(1700000000 + 3600)
-	if _, err := db.Exec(`UPDATE sessions SET last_activity_at = ? WHERE id IN ('s000','s001')`, staleBatch); err != nil {
+	if _, err := db.Exec(`UPDATE sessions SET last_activity_at = ? WHERE id IN ('s000','s001','s002')`, staleBatch); err != nil {
 		t.Fatalf("batch-touch old sessions: %v", err)
 	}
 	// An old session with no message rows must not win either: its
