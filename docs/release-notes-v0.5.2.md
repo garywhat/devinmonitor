@@ -1,7 +1,6 @@
 # v0.5.2
 
-修复一轮全量功能复盘中确认的数据一致性问题。P0/P1 都有可复现的合成 fixture
-回归测试；P2 补齐了文档、CI 测试与主要面板的中文文案。
+补丁版本：包含全量功能复盘的数据一致性修复、Devin CLI schema v18–v21 支持，以及 live 面板有界启动与请求速率口径修正。
 
 ## P0：成本归日与时长仍使用不可信的 `last_activity_at`
 
@@ -63,14 +62,21 @@ DB 会话 1.1M tokens + transcript 会话 1.1M tokens
 - CI 新增 `go test` 与 `scripts/coverage-gate.sh`：总覆盖率下限 40%，
   `report`/`reader`/`status`/`share`/`budget`/`integration` 各有下限。
 
-## P3：复核后保持现状的项
+## Schema v18–v21 支持（#2）
+
+基于真实 Devin CLI 3000.16.11 数据库验证，v18–v21 对 v1 适配器读取的列均为增量变更（新增 `tool_call_state.source_node_ids`、`message_search` FTS 表、`live_row_times`、`session_window_tools`），已将 `MaxSupportedSchema` 提升至 `21`，同时继续对更高版本保持 fail-closed 与 `DEVINMONITOR_ALLOW_UNKNOWN_SCHEMA=1` 逃生口。
+
+## Live 模式有界启动与请求速率修正（#3）
+
+- **有界工作集启动**：首次轮询仅解码最新会话让首帧立即渲染，后续轮询增量预热最近活跃的 10 个数据库会话（`DefaultLivePreloadSessions = 10`）；工作集筛选与返回排序均按消息自身时间戳（`liveSelectionActivity`），避免受后台维护批量改写 `sessions.last_activity_at` 干扰。新增 `live --full-history` 逃生口恢复全量历史加载（含 transcript）。在 2.9 GB 参考库上 `live --once` 从 27.8 s / ~888 MB RSS 降至 0.19 s / ~29 MB RSS。
+- **请求流与延迟去重**：`Request Stream`、`Latency`、TTFT sparkline 与滚动速率统一使用与 token 聚合相同的 `message_id → request_id → node_id` 去重键，不再把同一逻辑请求的流式+终态多个 message node 重复计数。
+- **拆清两类速率标签**：Token 面板滚动吞吐改标为 `60s rate` / `60秒速率`，单请求瞬时解码速率改标为 `decode N tok/s` / `解码 N tok/s`（含 Latency 面板 `decode p50=N tok/s`）。
+
+## 复核后保持现状的项
 
 - **`total_credit_cost + total_acu_cost`**：两者按现有代码相加。本轮没有
   真实付费样本可以判定二者是否会同时非零；在拿到样本前不改动金额语义，
   以免把一个可能的双计改成另一个错误。
-- **Schema 上限 17**：保持严格拒绝与
-  `DEVINMONITOR_ALLOW_UNKNOWN_SCHEMA=1` 逃生口；v18 适配器需要等 Devin
-  实际发布后再做。
 - **`ToolCallStates`**：仍未被报表使用，但保留为 `tool_call_state` 表的唯一
   入口，等「工具为什么失败」报表落地时启用。
 
@@ -80,6 +86,6 @@ DB 会话 1.1M tokens + transcript 会话 1.1M tokens
 go build ./...            ✅
 go vet ./...              ✅
 gofmt -l .                ✅
-go test ./...             ✅ 20 个包通过，0 失败
-coverage-gate.sh          ✅ 总覆盖率 44%+，各核心包达标
+go test -count=1 ./...    ✅ 全部测试包通过
+coverage-gate.sh          ✅ 总覆盖率 45.3%（reader 61.0%），各核心包达标
 ```

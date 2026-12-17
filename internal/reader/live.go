@@ -206,10 +206,10 @@ func (lr *LiveReader) sessionsRecent(v *v1Reader) ([]model.Session, error) {
 		nextFingerprints[id] = fp
 	}
 
-	// Keep metas' liveSelectionActivity order: v1Reader.Session populates
-	// LastActivityAt directly from sessions.last_activity_at, so re-sorting by
-	// it here would let maintenance-rewritten rows jump ahead inside the
-	// working set.
+	// Keep metas' liveSelectionActivity order: v1Reader.Session only overrides
+	// LastActivityAt when LastMessageAt.After(CreatedAt), leaving empty and
+	// same-second single-message sessions on sessions.last_activity_at;
+	// re-sorting by it here would let maintenance-rewritten rows jump ahead.
 	lr.sessions = out
 	lr.fingerprints = nextFingerprints
 	lr.loaded = true
