@@ -29,12 +29,15 @@ import (
 func sessionAgo(id string, now time.Time, days int, cost float64, in, out, cacheRead int64) model.Session {
 	ts := now.AddDate(0, 0, -days)
 	return model.Session{
-		ID:             id,
-		Title:          "session " + id,
-		Model:          "claude-sonnet-4-5",
-		AgentMode:      "normal",
-		CreatedAt:      ts,
-		LastActivityAt: ts.Add(time.Hour),
+		ID:        id,
+		Title:     "session " + id,
+		Model:     "claude-sonnet-4-5",
+		AgentMode: "normal",
+		CreatedAt: ts,
+		// Keep last activity on the same calendar day as the message. Adding
+		// even an hour makes this fixture time-of-day dependent: after 23:00
+		// the cost bucket crosses midnight while the message bucket does not.
+		LastActivityAt: ts,
 		CreditCost:     cost,
 		InputTokens:    in,
 		OutputTokens:   out,

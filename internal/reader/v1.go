@@ -163,7 +163,10 @@ func (m *sessionMetadata) Dimensions() []ResponseDimension {
 
 // ---- Sessions ----
 
-func (r *v1Reader) Sessions() ([]model.Session, error) {
+// querySessionRows reads the sessions table without decoding any message
+// history. Live mode uses it to choose the small recent working set; the full
+// reader then loads messages into the same rows for every report.
+func (r *v1Reader) querySessionRows() ([]model.Session, error) {
 	rows, err := r.db.Query(`
 		SELECT id, working_directory, backend_type, model, agent_mode,
 		       created_at, last_activity_at, COALESCE(title,''), COALESCE(main_chain_id,0),
@@ -203,6 +206,14 @@ func (r *v1Reader) Sessions() ([]model.Session, error) {
 		out = append(out, s)
 	}
 	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (r *v1Reader) Sessions() ([]model.Session, error) {
+	out, err := r.querySessionRows()
+	if err != nil {
 		return nil, err
 	}
 

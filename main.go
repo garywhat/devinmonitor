@@ -411,10 +411,11 @@ func openReader() reader.Reader {
 
 func cmdLive() *cobra.Command {
 	var (
-		demo  bool
-		once  bool
-		light bool
-		theme string
+		demo        bool
+		once        bool
+		light       bool
+		theme       string
+		fullHistory bool
 	)
 	c := &cobra.Command{
 		Use:   "live",
@@ -433,10 +434,11 @@ func cmdLive() *cobra.Command {
 			// original Run for backward compatibility.
 			if demo || once || light || theme != "" {
 				opts := live.RunOptions{
-					Demo:  demo,
-					Once:  once,
-					Light: light,
-					Theme: theme,
+					Demo:        demo,
+					Once:        once,
+					Light:       light,
+					Theme:       theme,
+					FullHistory: fullHistory,
 				}
 				if err := live.RunLiveExt(flagDataDir, interval, opts); err != nil {
 					fmt.Fprintf(os.Stderr, "%v\n", err)
@@ -444,7 +446,7 @@ func cmdLive() *cobra.Command {
 				}
 				return
 			}
-			if err := live.Run(flagDataDir, interval); err != nil {
+			if err := live.Run(flagDataDir, interval, fullHistory); err != nil {
 				fmt.Fprintf(os.Stderr, "%v\n", err)
 				os.Exit(1)
 			}
@@ -459,6 +461,7 @@ func cmdLive() *cobra.Command {
 	c.Flags().BoolVar(&once, "once", false, "render one frame and exit (non-interactive)")
 	c.Flags().BoolVar(&light, "light", false, "minimal rendering for slow terminals")
 	c.Flags().StringVar(&theme, "theme", "", "override theme (auto, dark, dracula, nord, ...)")
+	c.Flags().BoolVar(&fullHistory, "full-history", false, "load all sessions on startup (legacy slow behavior)")
 	return c
 }
 

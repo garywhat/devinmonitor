@@ -89,13 +89,13 @@ type settingsField struct {
 
 // newExtModel creates an ExtModel backed by a real reader.
 // intervalMs is the polling interval in milliseconds (default 500).
-func newExtModel(r extReader, intervalMs int, light bool) ExtModel {
+func newExtModel(r extReader, intervalMs int, light bool, preloadSessions int) ExtModel {
 	interval := intervalDur(intervalMs)
 	// Reuse the incremental LiveReader from the plain `live` dashboard. It
 	// caches each session and serialises concurrent polls; without it every
 	// tick re-reads the whole sessions.db and overlapping polls pile up on a
 	// large database, leaving the dashboard stuck on "Loading…" forever.
-	lr := reader.NewLiveReader(r)
+	lr := reader.NewLiveReader(r, preloadSessions)
 	m := ExtModel{
 		reader:   lr,
 		interval: interval,
